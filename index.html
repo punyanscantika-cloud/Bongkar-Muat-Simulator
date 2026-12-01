@@ -1,0 +1,2128 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Simulasi 3D Bongkar Muat Kapal Tanker - Draft & Ombak Dinamis</title>
+    <!-- Tailwind CSS Play CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Three.js Library -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <!-- Three.js OrbitControls -->
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <!-- Google Fonts: Inter & JetBrains Mono -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            overflow: hidden;
+            margin: 0;
+            padding: 0;
+            background-color: #070b14;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        .font-mono-tech {
+            font-family: 'JetBrains Mono', monospace;
+        }
+        /* Glassmorphism Panels Ultra-HD Aesthetic */
+        .glass-panel {
+            background: rgba(11, 17, 32, 0.84);
+            backdrop-filter: blur(18px);
+            -webkit-backdrop-filter: blur(18px);
+            border: 1px solid rgba(56, 189, 248, 0.24);
+            box-shadow: 0 16px 40px -8px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+        }
+        .glass-pill {
+            background: rgba(11, 17, 32, 0.9);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(56, 189, 248, 0.4);
+            box-shadow: 0 6px 16px rgba(0, 0, 0, 0.5);
+        }
+        /* Custom Scrollbar for panels */
+        ::-webkit-scrollbar {
+            width: 5px;
+            height: 5px;
+        }
+        ::-webkit-scrollbar-track {
+            background: rgba(11, 17, 32, 0.4);
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(56, 189, 248, 0.4);
+            border-radius: 10px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: rgba(56, 189, 248, 0.7);
+        }
+        /* Floating 3D Labels */
+        .label-3d {
+            position: absolute;
+            transform: translate(-50%, -100%);
+            pointer-events: auto;
+            cursor: pointer;
+            transition: opacity 0.25s ease, transform 0.2s ease;
+            z-index: 10;
+        }
+        .label-3d:hover {
+            transform: translate(-50%, -105%) scale(1.06);
+            z-index: 20;
+        }
+    </style>
+</head>
+<body class="text-slate-100 antialiased">
+    <!-- Main 3D WebGL Canvas & Floating Labels Layer -->
+    <div id="canvas-container" class="absolute inset-0 w-full h-full z-0"></div>
+    <div id="labels-container" class="absolute inset-0 pointer-events-none z-10 overflow-hidden"></div>
+
+    <!-- UI Overlay Header -->
+    <header class="absolute top-3 left-3 right-3 z-20 flex flex-wrap items-center justify-between gap-3 pointer-events-none">
+        <div class="glass-panel px-4 py-2.5 rounded-2xl pointer-events-auto flex items-center gap-3 shadow-2xl">
+            <div class="w-10 h-10 rounded-xl bg-gradient-to-tr from-sky-600 to-cyan-400 flex items-center justify-center text-xl shadow-lg shadow-sky-500/30">
+                🛢️
+            </div>
+            <div>
+                <h1 class="text-sm font-bold tracking-tight text-white flex items-center gap-2">
+                    SIMULASI TANKER 3D HD
+                    <span class="px-2 py-0.5 rounded-full text-[10px] bg-emerald-500/20 text-emerald-400 border border-emerald-500/40">HYDRO-WAVE LIVE</span>
+                </h1>
+                <p class="text-xs text-slate-400">Terminal Bongkar Muat, Hidrostatik Draft & Dinamika Ombak Laut</p>
+            </div>
+        </div>
+
+        <!-- Camera & Environment Preset Controls -->
+        <div class="glass-panel px-3 py-2 rounded-2xl pointer-events-auto flex flex-wrap items-center gap-1.5 shadow-2xl">
+            <button id="cam-overview" onclick="setCameraPreset('overview')" class="cam-btn active px-2.5 py-1.5 rounded-lg text-xs font-medium bg-sky-600 text-white transition flex items-center gap-1.5">
+                🌐 Overview
+            </button>
+            <button id="cam-manifold" onclick="setCameraPreset('manifold')" class="cam-btn px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-300 hover:bg-slate-800 transition flex items-center gap-1.5">
+                🦾 Loading Arm
+            </button>
+            <button id="cam-draft" onclick="setCameraPreset('draft')" class="cam-btn px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-300 hover:bg-slate-800 transition flex items-center gap-1.5">
+                📏 Skala Draft & UKC
+            </button>
+            <button id="cam-xray" onclick="setCameraPreset('xray')" class="cam-btn px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-300 hover:bg-slate-800 transition flex items-center gap-1.5">
+                🚢 X-Ray Tank
+            </button>
+            <button id="cam-shore" onclick="setCameraPreset('shore')" class="cam-btn px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-300 hover:bg-slate-800 transition flex items-center gap-1.5">
+                🛢️ Tangki Darat
+            </button>
+            <div class="h-5 w-[1px] bg-slate-700 mx-1"></div>
+            <button onclick="toggleSunMood()" class="px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-300 hover:bg-slate-800 transition flex items-center gap-1.5">
+                <span id="sky-icon">☀️</span> <span id="sky-text">Siang</span>
+            </button>
+            <button onclick="toggleLabels()" class="px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-300 hover:bg-slate-800 transition flex items-center gap-1.5">
+                🏷️ Label
+            </button>
+        </div>
+    </header>
+
+    <!-- Floating Toast Notification -->
+    <div id="toast-box" class="absolute top-20 left-1/2 -translate-x-1/2 z-30 pointer-events-none transition-all duration-300 opacity-0">
+        <div class="glass-pill px-4 py-2 rounded-xl flex items-center gap-2.5 shadow-2xl border-sky-400/50">
+            <span id="toast-icon" class="text-base">ℹ️</span>
+            <span id="toast-msg" class="text-xs font-medium text-sky-100">Notifikasi sistem</span>
+        </div>
+    </div>
+
+    <!-- Right Sidebar: Scrollable Telemetry, Draft/Waves & SOP Control Center -->
+    <aside class="absolute top-20 right-3 bottom-3 w-[340px] max-w-[calc(100vw-24px)] z-20 flex flex-col gap-2.5 overflow-y-auto pr-1 pointer-events-auto">
+        
+        <!-- Mode & Playback Controller -->
+        <div class="glass-panel p-3.5 rounded-2xl shadow-2xl flex flex-col gap-2.5 shrink-0">
+            <div class="flex items-center justify-between">
+                <span class="text-xs font-bold text-slate-300 uppercase tracking-wider">Mode Operasi Terminal</span>
+                <span id="pump-status-badge" class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-800 text-slate-400 border border-slate-600">STANDBY</span>
+            </div>
+            
+            <div class="grid grid-cols-2 gap-1.5 bg-slate-950/60 p-1 rounded-xl border border-slate-800">
+                <button id="mode-unload" onclick="setOperationMode('unload')" class="py-2 px-2 rounded-lg text-xs font-semibold transition-all bg-sky-600 text-white shadow">
+                    ⬇️ Bongkar (Kapal ➔ Darat)
+                </button>
+                <button id="mode-load" onclick="setOperationMode('load')" class="py-2 px-2 rounded-lg text-xs font-semibold transition-all text-slate-400 hover:text-white">
+                    ⬆️ Muat (Darat ➔ Kapal)
+                </button>
+            </div>
+
+            <div class="grid grid-cols-3 gap-2">
+                <button id="btn-play-pause" onclick="toggleAutoPlay()" class="col-span-2 py-2 px-3 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-white font-semibold text-xs shadow-lg flex items-center justify-center gap-2 transition active:scale-95">
+                    <span id="play-icon">▶</span> <span id="play-text">Mulai Auto-SOP</span>
+                </button>
+                <button onclick="resetSimulation(true)" class="py-2 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold text-xs border border-slate-600 flex items-center justify-center gap-1 transition active:scale-95">
+                    ↺ Reset
+                </button>
+            </div>
+
+            <div class="flex items-center justify-between pt-1 border-t border-slate-800/80 text-[11px] text-slate-400">
+                <span>Kecepatan Simulasi:</span>
+                <div class="flex items-center gap-1">
+                    <button id="speed-1" onclick="setSimSpeed(1)" class="speed-btn px-2 py-0.5 rounded text-[10px] font-bold bg-sky-600 text-white">1x</button>
+                    <button id="speed-2" onclick="setSimSpeed(2)" class="speed-btn px-2 py-0.5 rounded text-[10px] font-bold text-slate-400 hover:text-white">2x</button>
+                    <button id="speed-5" onclick="setSimSpeed(5)" class="speed-btn px-2 py-0.5 rounded text-[10px] font-bold text-slate-400 hover:text-white">5x</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Draft Kapal, Air Laut & Ombak Dinamis (Hydrostatics & Sea State) -->
+        <div class="glass-panel p-3.5 rounded-2xl shadow-2xl flex flex-col gap-2.5 shrink-0">
+            <div class="flex items-center justify-between border-b border-slate-800 pb-1.5">
+                <span class="text-xs font-bold text-slate-200 flex items-center gap-1.5">📏 Draft Kapal, Air Laut & Ombak</span>
+                <span id="ukc-status-badge" class="px-2 py-0.5 rounded-full text-[9px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">UKC AMAN</span>
+            </div>
+
+            <!-- Draft FWD, MID, AFT & Trim Grid -->
+            <div class="grid grid-cols-4 gap-1 text-center">
+                <div class="bg-slate-900/85 p-1.5 rounded-lg border border-slate-800">
+                    <div class="text-[9px] text-slate-400">Draft FWD</div>
+                    <div id="val-draft-fwd" class="text-[11px] font-mono-tech font-bold text-sky-300 mt-0.5">14.21 m</div>
+                </div>
+                <div class="bg-slate-900/85 p-1.5 rounded-lg border border-sky-500/30">
+                    <div class="text-[9px] text-sky-300 font-semibold">Draft MID</div>
+                    <div id="val-draft" class="text-[11px] font-mono-tech font-bold text-white mt-0.5">14.41 m</div>
+                </div>
+                <div class="bg-slate-900/85 p-1.5 rounded-lg border border-slate-800">
+                    <div class="text-[9px] text-slate-400">Draft AFT</div>
+                    <div id="val-draft-aft" class="text-[11px] font-mono-tech font-bold text-sky-300 mt-0.5">14.61 m</div>
+                </div>
+                <div class="bg-slate-900/85 p-1.5 rounded-lg border border-slate-800">
+                    <div class="text-[9px] text-slate-400">Freeboard</div>
+                    <div id="val-freeboard" class="text-[11px] font-mono-tech font-bold text-slate-200 mt-0.5">5.59 m</div>
+                </div>
+            </div>
+
+            <!-- Trim & UKC Summary Cards -->
+            <div class="grid grid-cols-3 gap-1.5 text-center">
+                <div class="bg-slate-950/70 p-1.5 rounded-lg border border-slate-800">
+                    <div class="text-[9px] text-slate-400">Trim Kapal</div>
+                    <div id="val-trim" class="text-[10px] font-mono-tech font-semibold text-amber-300 mt-0.5">+0.40m Stern</div>
+                </div>
+                <div class="bg-slate-950/70 p-1.5 rounded-lg border border-slate-800">
+                    <div class="text-[9px] text-slate-400">Static UKC</div>
+                    <div id="val-static-ukc" class="text-[11px] font-mono-tech font-bold text-slate-200 mt-0.5">4.09 m</div>
+                </div>
+                <div class="bg-slate-950/70 p-1.5 rounded-lg border border-slate-800">
+                    <div class="text-[9px] text-slate-400">Net UKC (Ombak)</div>
+                    <div id="val-ukc-box" class="text-[11px] font-mono-tech font-bold text-emerald-400 mt-0.5"><span id="val-ukc">3.88</span> m</div>
+                </div>
+            </div>
+
+            <!-- Interactive Ocean & Wave Controls -->
+            <div class="bg-slate-950/60 p-2.5 rounded-xl border border-slate-800/90 flex flex-col gap-2">
+                <!-- Wave Height & Sea State Presets -->
+                <div class="flex flex-col gap-1">
+                    <div class="flex justify-between items-center text-[10px]">
+                        <span class="text-sky-300 font-semibold flex items-center gap-1">🌊 Tinggi Ombak Laut:</span>
+                        <span id="val-wave-height" class="font-mono-tech font-bold text-cyan-300">0.35 m (Tenang)</span>
+                    </div>
+                    <input id="slider-wave" type="range" min="0.10" max="2.50" step="0.05" value="0.35" oninput="onWaveConditionChange()" class="w-full accent-cyan-400 h-1.5 bg-slate-800 rounded-lg cursor-pointer">
+                    
+                    <!-- Sea State Quick Presets -->
+                    <div class="grid grid-cols-3 gap-1 pt-0.5">
+                        <button id="sea-calm" onclick="setSeaStatePreset(0.25, 'calm')" class="sea-btn py-1 px-1.5 rounded text-[10px] font-semibold bg-cyan-600/80 text-white border border-cyan-400/50 transition">
+                            🌤️ Tenang (0.25m)
+                        </button>
+                        <button id="sea-moderate" onclick="setSeaStatePreset(1.10, 'moderate')" class="sea-btn py-1 px-1.5 rounded text-[10px] font-semibold bg-slate-800/80 text-slate-300 hover:bg-slate-700 border border-slate-700 transition">
+                            🌬️ Sedang (1.1m)
+                        </button>
+                        <button id="sea-rough" onclick="setSeaStatePreset(2.20, 'rough')" class="sea-btn py-1 px-1.5 rounded text-[10px] font-semibold bg-slate-800/80 text-slate-300 hover:bg-slate-700 border border-slate-700 transition">
+                            ⛈️ Berombak (2.2m)
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Tide Level Slider -->
+                <div class="flex flex-col gap-1 pt-1 border-t border-slate-800/70">
+                    <div class="flex justify-between items-center text-[10px]">
+                        <span class="text-slate-400">Pasang Surut Air Laut:</span>
+                        <span id="val-tide" class="font-mono-tech text-sky-300">0.0 m (Normal)</span>
+                    </div>
+                    <input id="slider-tide" type="range" min="-2.0" max="3.0" step="0.2" value="0.0" oninput="onEnvironmentDepthChange()" class="w-full accent-sky-500 h-1 bg-slate-800 rounded-lg cursor-pointer">
+                </div>
+
+                <!-- Basin Depth Slider -->
+                <div class="flex flex-col gap-1 pt-1 border-t border-slate-800/70">
+                    <div class="flex justify-between items-center text-[10px]">
+                        <span class="text-slate-400">Kedalaman Kolam (Chart):</span>
+                        <span id="val-basin-depth" class="font-mono-tech text-sky-300">18.5 m</span>
+                    </div>
+                    <input id="slider-basin" type="range" min="12.0" max="25.0" step="0.5" value="18.5" oninput="onEnvironmentDepthChange()" class="w-full accent-sky-500 h-1 bg-slate-800 rounded-lg cursor-pointer">
+                </div>
+
+                <!-- Summary Footer Line -->
+                <div class="flex justify-between items-center text-[10px] text-slate-400 pt-1 border-t border-slate-800/80">
+                    <span>Kedalaman Air Total: <strong id="val-total-water" class="text-slate-200 font-mono-tech">18.5 m</strong></span>
+                    <span>Wave Allowance: <strong id="val-wave-allow" class="text-amber-300 font-mono-tech">-0.21 m</strong></span>
+                </div>
+            </div>
+
+            <!-- UKC Grounding Danger Alert -->
+            <div id="ukc-warning-box" class="hidden p-2 rounded-lg bg-rose-950/60 border border-rose-500/60 text-[10px] text-rose-200 flex items-center gap-2">
+                <span class="text-sm">⚠️</span>
+                <span><strong>PERINGATAN BAHAYA KANDAS:</strong> Net UKC akibat draft kapal dan ayunan ombak berada di bawah batas aman <strong>1.50 m</strong>!</span>
+            </div>
+        </div>
+
+        <!-- Real-Time Cargo Telemetry Panel -->
+        <div class="glass-panel p-3.5 rounded-2xl shadow-2xl flex flex-col gap-2.5 shrink-0">
+            <div class="flex items-center justify-between">
+                <span class="text-xs font-bold text-slate-300 uppercase tracking-wider">Telemetri Kargo & Pipa</span>
+                <span class="text-[10px] font-mono-tech text-sky-400">Live Sensor</span>
+            </div>
+
+            <!-- Ship Tank Level -->
+            <div class="bg-slate-950/60 p-2 rounded-xl border border-slate-800/80">
+                <div class="flex justify-between items-center text-xs mb-1">
+                    <span class="text-slate-300 font-medium">Tangki Kargo Kapal</span>
+                    <span id="val-ship-tank" class="font-mono-tech font-bold text-sky-400">85.0%</span>
+                </div>
+                <div class="w-full h-2 bg-slate-800 rounded-full overflow-hidden p-0.5">
+                    <div id="bar-ship-tank" class="h-full bg-gradient-to-r from-amber-500 to-orange-500 rounded-full transition-all duration-300" style="width: 85%;"></div>
+                </div>
+                <div class="flex justify-between items-center text-[10px] text-slate-400 mt-1">
+                    <span>Volume: <strong id="val-ship-vol" class="text-slate-200">34.000 m³</strong></span>
+                    <span>Kap: 40.000 m³</span>
+                </div>
+            </div>
+
+            <!-- Shore Tank Level -->
+            <div class="bg-slate-950/60 p-2 rounded-xl border border-slate-800/80">
+                <div class="flex justify-between items-center text-xs mb-1">
+                    <span class="text-slate-300 font-medium">Tangki Penyimpanan Darat</span>
+                    <span id="val-shore-tank" class="font-mono-tech font-bold text-emerald-400">20.0%</span>
+                </div>
+                <div class="w-full h-2 bg-slate-800 rounded-full overflow-hidden p-0.5">
+                    <div id="bar-shore-tank" class="h-full bg-gradient-to-r from-emerald-500 to-teal-400 rounded-full transition-all duration-300" style="width: 20%;"></div>
+                </div>
+                <div class="flex justify-between items-center text-[10px] text-slate-400 mt-1">
+                    <span>Volume: <strong id="val-shore-vol" class="text-slate-200">12.000 m³</strong></span>
+                    <span>Kap: 60.000 m³</span>
+                </div>
+            </div>
+
+            <!-- Flow, Pressure & Valve Status -->
+            <div class="grid grid-cols-3 gap-1.5">
+                <div class="bg-slate-950/60 p-2 rounded-xl border border-slate-800/80">
+                    <div class="text-[9px] text-slate-400">Laju Aliran</div>
+                    <div class="text-xs font-mono-tech font-bold text-sky-300 mt-0.5"><span id="val-flow">0</span> <span class="text-[9px] font-normal text-slate-400">m³/h</span></div>
+                </div>
+                <div class="bg-slate-950/60 p-2 rounded-xl border border-slate-800/80">
+                    <div class="text-[9px] text-slate-400">Tekanan</div>
+                    <div class="text-xs font-mono-tech font-bold text-amber-300 mt-0.5"><span id="val-pressure">0.0</span> <span class="text-[9px] font-normal text-slate-400">bar</span></div>
+                </div>
+                <div class="bg-slate-950/60 p-2 rounded-xl border border-slate-800/80">
+                    <div class="text-[9px] text-slate-400">Manifold</div>
+                    <div id="val-valve" class="text-xs font-mono-tech font-bold text-rose-400 mt-0.5">TUTUP</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- SOP Step-by-Step Progress Card -->
+        <div class="glass-panel p-3.5 rounded-2xl shadow-2xl flex flex-col gap-2 shrink-0">
+            <div class="flex items-center justify-between">
+                <span class="text-xs font-bold text-slate-300 uppercase tracking-wider">Prosedur SOP Pelabuhan</span>
+                <span id="step-counter" class="text-[10px] font-mono-tech text-sky-400 font-semibold px-2 py-0.5 rounded bg-sky-950 border border-sky-800">Tahap 0/6</span>
+            </div>
+
+            <div id="sop-steps-list" class="flex flex-col gap-1.5">
+                <!-- Dinamis oleh JS -->
+            </div>
+        </div>
+
+    </aside>
+
+    <!-- Bottom Educational & Safety Box -->
+    <footer class="hidden md:block absolute bottom-3 left-3 z-20 pointer-events-none max-w-lg">
+        <div class="glass-panel p-3.5 rounded-2xl pointer-events-auto shadow-2xl flex items-start gap-3 border-sky-500/30">
+            <div id="edu-icon" class="text-2xl shrink-0 pt-0.5">ℹ️</div>
+            <div class="flex flex-col gap-1 min-w-0">
+                <div id="edu-title" class="text-xs font-bold text-sky-200">Siap Bongkar Muatan (Unloading Terminal)</div>
+                <div id="edu-desc" class="text-[11px] text-slate-300 leading-relaxed">
+                    Kapal tanker tiba di dermaga dengan muatan penuh. Klik tombol <strong>Mulai Auto-SOP</strong> di panel kanan atau atur slider <strong>Tinggi Ombak & Pasang Surut</strong> untuk mengamati perubahan draft serta UKC kapal.
+                </div>
+                <div class="flex items-center gap-1.5 text-[10px] text-amber-300 bg-amber-950/40 px-2 py-1 rounded-lg border border-amber-500/30 mt-0.5">
+                    <span>🛡️ Keselamatan:</span>
+                    <span id="edu-safety">Pastikan sistem ESD (Emergency Shutdown) aktif & bebas percikan api di area dermaga.</span>
+                </div>
+            </div>
+        </div>
+    </footer>
+
+    <!-- Bottom Mobile Quick Bar -->
+    <div class="absolute bottom-2 left-1/2 -translate-x-1/2 z-30 md:hidden pointer-events-auto">
+        <div class="glass-pill px-4 py-2 rounded-full flex items-center gap-3 text-xs whitespace-nowrap">
+            <div class="flex items-center gap-1"><span>🚢</span> <strong id="mob-ship" class="text-sky-300 font-mono-tech">85%</strong></div>
+            <div class="w-[1px] h-3 bg-slate-700"></div>
+            <div class="flex items-center gap-1"><span>📏</span> <strong id="mob-draft" class="text-sky-300 font-mono-tech">14.4m</strong></div>
+            <div class="w-[1px] h-3 bg-slate-700"></div>
+            <div class="flex items-center gap-1"><span>🌊</span> <strong id="mob-wave" class="text-cyan-300 font-mono-tech">0.4m</strong></div>
+            <div class="w-[1px] h-3 bg-slate-700"></div>
+            <div class="flex items-center gap-1"><span>⚓</span> <strong id="mob-ukc" class="text-emerald-400 font-mono-tech">3.9m</strong></div>
+        </div>
+    </div>
+
+    <!-- Script Utama Simulasi 3D -->
+    <script>
+        /**
+         * ============================================================================
+         * SIMULASI 3D BONGKAR MUAT KAPAL TANKER - HYDROSTATICS, DRAFT & OCEAN WAVES
+         * ============================================================================
+         */
+
+        // --- VARIABEL GLOBAL 3D ---
+        let scene, camera, renderer, controls;
+        let clock = new THREE.Clock();
+        let waterMesh, waterGeo, waterBasePositions;
+        let seabedMesh, seabedGrid;
+        let waterlineRingMesh, waterColumnMesh, ukcLineMesh, keelMarkerMesh, seabedMarkerMesh;
+        let sunLight, hemiLight, ambientLight, fillLight;
+        let isSunset = false;
+
+        // Objek Utama Simulasi
+        let tankerGroup, radarMesh;
+        let shipCargoMeshes = [];
+        let shoreCargoMeshes = [];
+        let hullCutawayMeshes = [];
+        let mooringLines = [];
+        let mooringAnchorsShip = [];
+        let mooringAnchorsJetty = [];
+        let armBaseGroup, armInnerGroup, armOuterGroup, armCouplerMesh;
+        let manifoldValves = [];
+        let flowParticles = [];
+        let smokeParticles = [];
+        let foamRings = [];
+        let hullWakeMesh;
+        let tugboatGroup;
+
+        // Label 3D
+        let labelElements = [];
+        let labelsVisible = true;
+
+        // Animasi Kamera Smooth
+        let cameraAnim = {
+            active: false,
+            targetPos: new THREE.Vector3(),
+            targetLook: new THREE.Vector3(),
+            progress: 0
+        };
+
+        // --- STATE SIMULASI, HIDROSTATIK & TELEMETRI ---
+        const simState = {
+            mode: 'unload', // 'unload' (Kapal -> Darat) atau 'load' (Darat -> Kapal)
+            isPlaying: false,
+            speed: 1,
+            currentStep: 0,
+            stepProgress: 0,
+            shipLevel: 0.85,
+            shoreLevel: 0.20,
+            targetShipLevel: 0.15,
+            targetShoreLevel: 0.67,
+            flowRate: 0,
+            pressure: 0,
+            // Draft & Trim Hidrostatik
+            draft: 14.41,
+            draftFwd: 14.21,
+            draftAft: 14.61,
+            trim: 0.40, // positif = by stern (buritan lebih dalam)
+            freeboard: 5.59,
+            // Kondisi Air Laut & Ombak
+            tideLevel: 0.0,
+            basinChartDepth: 18.5,
+            waveHeight: 0.35, // Tinggi gelombang signifikan (Hs) dalam meter (0.1m - 2.5m)
+            waveAllowance: 0.21,
+            staticUkc: 4.09,
+            ukc: 3.88, // Net UKC setelah dikurangi wave allowance
+            // Status Sistem
+            valvesOpen: false,
+            mooringConnected: false,
+            armConnected: false,
+            armAnimProgress: 0,
+            isXrayMode: false
+        };
+
+        // --- DATA EDUKASI & TAHAPAN SOP ---
+        const sopDefinitions = {
+            unload: [
+                { step: 1, title: 'Mooring & Pengecekan Posisi', short: 'Pengikatan tali tambat & fender dermaga.', desc: 'Kapal merapat dengan aman di dolphin dermaga. Petugas mengikat tali haluan, buritan, dan spring line ke bollard serta memantau respons tali terhadap ayunan ombak.', safety: 'Pastikan tegangan tali tambat sesuai dengan tinggi ombak dan pasang surut.', icon: '⚓' },
+                { step: 2, title: 'Koneksi Marine Loading Arm', short: 'Penyambungan pipa fleksibel hidrolik.', desc: 'Marine Loading Arm digerakkan mendekati manifold kapal. Swivel joint pada lengan memungkinkan pipa mengikuti gerakan heave dan roll kapal akibat ombak.', safety: 'Periksa batas amplop kerja (working envelope) loading arm saat laut berombak.', icon: '🦾' },
+                { step: 3, title: 'Inspeksi & Buka Katup (Manifold)', short: 'Pemeriksaan tekanan & pembukaan valve.', desc: 'Operator membuka katup darurat (ESD valve) dan manifold kapal secara bertahap setelah uji tekanan rendah berhasil.', safety: 'Sistem Emergency Shutdown (ESD) harus siap memutus aliran jika ombak melampaui batas aman.', icon: '🔓' },
+                { step: 4, title: 'Transfer Kargo (Bongkar Muatan)', short: 'Pemompaan minyak dari kapal ke tangki.', desc: 'Pompa booster menyedot kargo dari kapal ke tangki darat. Perhatikan skala draft FWD/MID/AFT perlahan naik dan nilai UKC bertambah aman.', safety: 'Pantau laju aliran (flow rate) dan tekanan agar tidak melebihi 8 bar.', icon: '⚡' },
+                { step: 5, title: 'Pengurasan Jalur Pipa (Line Flushing)', short: 'Pembersihan sisa minyak dengan nitrogen.', desc: 'Setelah tangki kapal kosong, sisa minyak di dalam pipa didorong menggunakan gas nitrogen bersih menuju tangki darat.', safety: 'Pastikan purging nitrogen tuntas sebelum pelepasan kopling.', icon: '💨' },
+                { step: 6, title: 'Pelepasan Arm & Keberangkatan', short: 'Pelepasan koneksi & pelepasan tali.', desc: 'Marine Loading Arm dikembalikan ke posisi parkir, tali tambat dilepas, dan kapal dibantu tugboat meninggalkan dermaga.', safety: 'Verifikasi draft keberangkatan dan UKC alur pelayaran sebelum melepas tali.', icon: '🚢' }
+            ],
+            load: [
+                { step: 1, title: 'Mooring & Pengecekan Posisi', short: 'Pengikatan tali tambat & fender dermaga.', desc: 'Kapal kosong dengan draft ringan merapat di dermaga untuk mengisi muatan kargo cair.', safety: 'Perhatikan efek angin dan ombak yang lebih besar pada lambung bebas (freeboard) tinggi.', icon: '⚓' },
+                { step: 2, title: 'Koneksi Marine Loading Arm', short: 'Penyambungan pipa fleksibel hidrolik.', desc: 'Marine Loading Arm dihubungkan ke manifold kapal untuk jalur pasokan minyak dari darat.', safety: 'Cek kekencangan baut flensa penghubung hidrolik.', icon: '🦾' },
+                { step: 3, title: 'Inspeksi & Buka Katup (Manifold)', short: 'Pemeriksaan tekanan & pembukaan valve.', desc: 'Katup manifold kapal dan jalur pipa darat dibuka untuk memulai sirkulasi pengisian.', safety: 'Pastikan katup ventilasi tangki (PV valve) berfungsi normal.', icon: '🔓' },
+                { step: 4, title: 'Transfer Kargo (Pengisian Muatan)', short: 'Pemompaan minyak dari tangki darat ke kapal.', desc: 'Pompa darat mengisi tangki kapal. Amati skala draft kapal tenggelam semakin dalam ke air laut dan perhatikan batas aman Net UKC terhadap dasar laut.', safety: 'Hentikan pemompaan jika Net UKC mendekati batas kritis 1.50 meter saat air surut atau ombak tinggi!', icon: '⚡' },
+                { step: 5, title: 'Pengurasan Jalur Pipa (Line Flushing)', short: 'Pembersihan sisa minyak dengan nitrogen.', desc: 'Jalur pipa dibilas untuk mendorong sisa kargo masuk ke tangki kapal.', safety: 'Pastikan tekanan purging stabil.', icon: '💨' },
+                { step: 6, title: 'Pelepasan Arm & Keberangkatan', short: 'Pelepasan koneksi & pelepasan tali.', desc: 'Loading arm dilepas dan kapal siap berlayar menuju pelabuhan tujuan.', safety: 'Verifikasi Plimsoll Mark tidak terendam melebihi zona muat yang diizinkan.', icon: '🚢' }
+            ]
+        };
+
+        // --- FUNGSI GELOMBANG LAUT MULTI-ARAH (SHARED ANTARA MESH & FISIKA KAPAL) ---
+        function getOceanWaveElevation(x, z, time) {
+            const H = simState.waveHeight;
+            // Frekuensi dan kecepatan fase meningkat seiring tinggi ombak
+            const speedFactor = 1.15 + H * 0.35;
+            const t = time * speedFactor;
+
+            // Kombinasi 4 komponen gelombang (Swell utama + Cross-wave + Chop lokal)
+            const w1 = Math.sin(x * 0.055 + z * 0.045 + t * 1.6) * 0.48;
+            const w2 = Math.cos(x * 0.085 - z * 0.065 + t * 1.35) * 0.28;
+            const w3 = Math.sin(z * 0.14 + t * 2.2) * 0.16;
+            const w4 = Math.cos((x + z) * 0.22 - t * 2.7) * 0.08;
+
+            // Konversi meter ke skala 3D (1 meter = 0.6 unit 3D) dengan faktor puncak
+            return (w1 + w2 + w3 + w4) * (H * 0.55);
+        }
+
+        // --- INISIALISASI UTAMA (ULTRA HD CONFIG) ---
+        function initThreeJS() {
+            const container = document.getElementById('canvas-container');
+
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x060f1e);
+            scene.fog = new THREE.FogExp2(0x081428, 0.0015);
+
+            camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.5, 1200);
+            camera.position.set(68, 36, 78);
+
+            renderer = new THREE.WebGLRenderer({ 
+                antialias: true, 
+                powerPreference: "high-performance",
+                alpha: false,
+                stencil: false
+            });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2.5));
+            renderer.shadowMap.enabled = true;
+            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+            renderer.toneMapping = THREE.ACESFilmicToneMapping;
+            renderer.toneMappingExposure = 1.25;
+            renderer.outputEncoding = THREE.sRGBEncoding;
+            container.appendChild(renderer.domElement);
+
+            controls = new THREE.OrbitControls(camera, renderer.domElement);
+            controls.enableDamping = true;
+            controls.dampingFactor = 0.05;
+            controls.maxPolarAngle = Math.PI * 0.65;
+            controls.minDistance = 10;
+            controls.maxDistance = 280;
+            controls.target.set(0, 5, -5);
+
+            controls.addEventListener('start', () => {
+                cameraAnim.active = false;
+            });
+
+            setupHDLighting();
+            buildEnvironment();
+            buildJettyAndShoreTerminal();
+            buildMarineLoadingArm();
+            buildTankerShip();
+            buildWaveFoamEffects();
+            buildMooringLines();
+            buildFlowParticles();
+            initLabels();
+            renderSOPList();
+            recalculateHydrostatics();
+            updateTelemetryUI();
+            updateEducationalBox();
+
+            window.addEventListener('resize', onWindowResize);
+        }
+
+        // --- PENCAHAYAAN STUDIO & SINEMATIK HD ---
+        function setupHDLighting() {
+            ambientLight = new THREE.AmbientLight(0xdbeafe, 0.65);
+            scene.add(ambientLight);
+
+            hemiLight = new THREE.HemisphereLight(0xf0f9ff, 0x0a1128, 0.85);
+            hemiLight.position.set(0, 100, 0);
+            scene.add(hemiLight);
+
+            sunLight = new THREE.DirectionalLight(0xfffbeb, 1.7);
+            sunLight.position.set(80, 110, 65);
+            sunLight.castShadow = true;
+            sunLight.shadow.mapSize.width = 4096;
+            sunLight.shadow.mapSize.height = 4096;
+            sunLight.shadow.camera.near = 10;
+            sunLight.shadow.camera.far = 300;
+            const d = 110;
+            sunLight.shadow.camera.left = -d;
+            sunLight.shadow.camera.right = d;
+            sunLight.shadow.camera.top = d;
+            sunLight.shadow.camera.bottom = -d;
+            sunLight.shadow.bias = -0.0003;
+            scene.add(sunLight);
+
+            fillLight = new THREE.DirectionalLight(0x38bdf8, 0.55);
+            fillLight.position.set(-70, 60, -40);
+            scene.add(fillLight);
+        }
+
+        // --- PEMBUATAN LINGKUNGAN ULTRA HD & AIR LAUT ---
+        function buildEnvironment() {
+            // Subdivisi tinggi (160x160) agar lekukan ombak halus & pantulan cahaya matahari realistis
+            waterGeo = new THREE.PlaneGeometry(760, 760, 160, 160);
+            waterGeo.rotateX(-Math.PI / 2);
+
+            // Simpan koordinat dasar X dan Z untuk kalkulasi gelombang
+            const posAttr = waterGeo.attributes.position;
+            waterBasePositions = new Float32Array(posAttr.count * 2);
+            for (let i = 0; i < posAttr.count; i++) {
+                waterBasePositions[i * 2] = posAttr.getX(i);
+                waterBasePositions[i * 2 + 1] = posAttr.getZ(i);
+            }
+
+            const waterMat = new THREE.MeshStandardMaterial({
+                color: 0x0284c7,
+                emissive: 0x042f5c,
+                emissiveIntensity: 0.42,
+                roughness: 0.14,
+                metalness: 0.78,
+                transparent: true,
+                opacity: 0.74,
+                depthWrite: false,
+                side: THREE.DoubleSide
+            });
+
+            waterMesh = new THREE.Mesh(waterGeo, waterMat);
+            waterMesh.receiveShadow = true;
+            waterMesh.renderOrder = 2;
+            scene.add(waterMesh);
+
+            // Dasar Laut (Seabed)
+            const seabedGeo = new THREE.PlaneGeometry(600, 600, 48, 48);
+            seabedGeo.rotateX(-Math.PI / 2);
+            const seabedMat = new THREE.MeshStandardMaterial({
+                color: 0x0f172a,
+                roughness: 0.95,
+                metalness: 0.08
+            });
+            seabedMesh = new THREE.Mesh(seabedGeo, seabedMat);
+            seabedMesh.position.set(0, -11.1, 40);
+            seabedMesh.receiveShadow = true;
+            scene.add(seabedMesh);
+
+            seabedGrid = new THREE.GridHelper(200, 40, 0x38bdf8, 0x1e293b);
+            seabedGrid.position.set(0, -11.04, 25);
+            seabedGrid.material.transparent = true;
+            seabedGrid.material.opacity = 0.6;
+            scene.add(seabedGrid);
+
+            // Daratan Terminal Pelabuhan
+            const landGeo = new THREE.BoxGeometry(600, 28, 280);
+            const landMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.8, metalness: 0.1 });
+            const landMesh = new THREE.Mesh(landGeo, landMat);
+            landMesh.position.set(0, -10.2, -170);
+            landMesh.receiveShadow = true;
+            scene.add(landMesh);
+
+            const grassGeo = new THREE.BoxGeometry(580, 6.2, 90);
+            const grassMat = new THREE.MeshStandardMaterial({ color: 0x1e3a1e, roughness: 0.9 });
+            const grassMesh = new THREE.Mesh(grassGeo, grassMat);
+            grassMesh.position.set(0, 0.48, -245);
+            grassMesh.receiveShadow = true;
+            scene.add(grassMesh);
+
+            // Derek Pelabuhan Latar
+            const craneMat = new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.4, metalness: 0.6 });
+            for (let i = 0; i < 3; i++) {
+                const craneGroup = new THREE.Group();
+                const leg1 = new THREE.Mesh(new THREE.BoxGeometry(1.5, 28, 1.5), craneMat);
+                leg1.position.set(-4, 14, 0);
+                const leg2 = new THREE.Mesh(new THREE.BoxGeometry(1.5, 28, 1.5), craneMat);
+                leg2.position.set(4, 14, 0);
+                const boom = new THREE.Mesh(new THREE.BoxGeometry(26, 1.8, 2), craneMat);
+                boom.position.set(2, 27, 2);
+                boom.rotation.x = 0.08;
+                craneGroup.add(leg1, leg2, boom);
+                craneGroup.position.set(-120 + i * 26, 3.5, -48);
+                scene.add(craneGroup);
+            }
+
+            // Kapal Tunda (Tugboat)
+            tugboatGroup = new THREE.Group();
+            const tugHull = new THREE.Mesh(
+                new THREE.BoxGeometry(11, 2.6, 4.8),
+                new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.4, metalness: 0.3 })
+            );
+            tugHull.position.y = 0.6;
+            tugHull.castShadow = true;
+            const tugRedBand = new THREE.Mesh(
+                new THREE.BoxGeometry(11.1, 0.6, 4.9),
+                new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.4 })
+            );
+            tugRedBand.position.y = 1.6;
+            const tugCabin = new THREE.Mesh(
+                new THREE.BoxGeometry(4.2, 2.8, 3.4),
+                new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.3 })
+            );
+            tugCabin.position.set(0.5, 3.1, 0);
+            tugCabin.castShadow = true;
+            tugboatGroup.add(tugHull, tugRedBand, tugCabin);
+            tugboatGroup.position.set(-48, 0, 34);
+            tugboatGroup.rotation.y = 0.35;
+            scene.add(tugboatGroup);
+        }
+
+        // --- PEMBUATAN DERMAGA & TERMINAL DARAT HD ---
+        function buildJettyAndShoreTerminal() {
+            const concreteMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.65, metalness: 0.1 });
+            const darkConcreteMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.75 });
+            const yellowSafetyMat = new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.3, metalness: 0.2 });
+            const pipeSteelMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, metalness: 0.8, roughness: 0.2 });
+            const bluePipeMat = new THREE.MeshStandardMaterial({ color: 0x0284c7, metalness: 0.6, roughness: 0.25 });
+
+            const jettyGroup = new THREE.Group();
+            const mainDeck = new THREE.Mesh(new THREE.BoxGeometry(38, 2.2, 14), concreteMat);
+            mainDeck.position.set(0, 3.5, -4);
+            mainDeck.receiveShadow = true;
+            mainDeck.castShadow = true;
+            jettyGroup.add(mainDeck);
+
+            const safetyEdge = new THREE.Mesh(new THREE.BoxGeometry(38.2, 0.4, 0.5), yellowSafetyMat);
+            safetyEdge.position.set(0, 4.7, 2.8);
+            jettyGroup.add(safetyEdge);
+
+            const pileMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.7, metalness: 0.2 });
+            for (let x = -16; x <= 16; x += 8) {
+                for (let z = -9; z <= 1; z += 5) {
+                    const pile = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 28, 16), pileMat);
+                    pile.position.set(x, -10, z);
+                    pile.castShadow = true;
+                    jettyGroup.add(pile);
+                }
+            }
+
+            const rubberMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.85 });
+            [-14, 0, 14].forEach(xPos => {
+                const fenderPanel = new THREE.Mesh(new THREE.BoxGeometry(3.2, 3.6, 1.1), rubberMat);
+                fenderPanel.position.set(xPos, 2.8, 3.6);
+                fenderPanel.castShadow = true;
+                jettyGroup.add(fenderPanel);
+
+                const yellowPad = new THREE.Mesh(new THREE.BoxGeometry(2.8, 3.2, 0.2), yellowSafetyMat);
+                yellowPad.position.set(xPos, 2.8, 4.2);
+                jettyGroup.add(yellowPad);
+            });
+
+            const dolphinPositions = [-36, -24, 24, 36];
+            dolphinPositions.forEach(xPos => {
+                const dolphin = new THREE.Mesh(new THREE.BoxGeometry(5.5, 2.0, 5.5), darkConcreteMat);
+                dolphin.position.set(xPos, 3.5, 0);
+                dolphin.castShadow = true;
+                dolphin.receiveShadow = true;
+                jettyGroup.add(dolphin);
+
+                const bollard = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.55, 1.3, 16), yellowSafetyMat);
+                bollard.position.set(xPos, 5.1, 1.2);
+                bollard.castShadow = true;
+                jettyGroup.add(bollard);
+
+                mooringAnchorsJetty.push(new THREE.Vector3(xPos, 5.3, 1.2));
+
+                const catwalk = new THREE.Mesh(new THREE.BoxGeometry(Math.abs(xPos) === 24 ? 10 : 12, 0.3, 1.4), concreteMat);
+                catwalk.position.set(xPos > 0 ? xPos - 5.5 : xPos + 5.5, 4.3, -1);
+                jettyGroup.add(catwalk);
+            });
+
+            const trestle = new THREE.Mesh(new THREE.BoxGeometry(8, 1.4, 36), concreteMat);
+            trestle.position.set(0, 3.5, -26);
+            trestle.receiveShadow = true;
+            jettyGroup.add(trestle);
+
+            scene.add(jettyGroup);
+
+            // Stasiun Pompa
+            const pumpStationGroup = new THREE.Group();
+            const pumpPad = new THREE.Mesh(new THREE.BoxGeometry(18, 0.6, 10), darkConcreteMat);
+            pumpPad.position.set(0, 3.8, -52);
+            pumpStationGroup.add(pumpPad);
+
+            const roof = new THREE.Mesh(new THREE.BoxGeometry(17, 0.4, 9), bluePipeMat);
+            roof.position.set(0, 8.8, -52);
+            roof.castShadow = true;
+            pumpStationGroup.add(roof);
+
+            [-7.5, 7.5].forEach(px => {
+                [-3.8, 3.8].forEach(pz => {
+                    const col = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.25, 5, 12), pipeSteelMat);
+                    col.position.set(px, 6.3, -52 + pz);
+                    pumpStationGroup.add(col);
+                });
+            });
+
+            [-3.5, 3.5].forEach(px => {
+                const motor = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.1, 3.2, 24), bluePipeMat);
+                motor.rotation.z = Math.PI / 2;
+                motor.position.set(px, 5.1, -52);
+                motor.castShadow = true;
+                pumpStationGroup.add(motor);
+            });
+            scene.add(pumpStationGroup);
+
+            // Jalur Pipa Terminal
+            const pipeGroup = new THREE.Group();
+            const mainPipe1 = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 62, 20), pipeSteelMat);
+            mainPipe1.rotation.x = Math.PI / 2;
+            mainPipe1.position.set(-1.2, 5.2, -35);
+            mainPipe1.castShadow = true;
+
+            const mainPipe2 = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 62, 20), pipeSteelMat);
+            mainPipe2.rotation.x = Math.PI / 2;
+            mainPipe2.position.set(1.2, 5.2, -35);
+            mainPipe2.castShadow = true;
+
+            const headerPipe = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 64, 20), pipeSteelMat);
+            headerPipe.rotation.z = Math.PI / 2;
+            headerPipe.position.set(0, 5.2, -66);
+            headerPipe.castShadow = true;
+            pipeGroup.add(mainPipe1, mainPipe2, headerPipe);
+            scene.add(pipeGroup);
+
+            // Tangki Penyimpanan Darat (3 Unit)
+            const tankXPositions = [-28, 0, 28];
+            const tankRadius = 10.5;
+            const tankHeight = 16;
+
+            tankXPositions.forEach((tx) => {
+                const tankGroup = new THREE.Group();
+                tankGroup.position.set(tx, 3.5, -85);
+
+                const shellMat = new THREE.MeshStandardMaterial({
+                    color: 0xf8fafc,
+                    roughness: 0.28,
+                    metalness: 0.35,
+                    transparent: true,
+                    opacity: 0.88
+                });
+                const shell = new THREE.Mesh(new THREE.CylinderGeometry(tankRadius, tankRadius, tankHeight, 48), shellMat);
+                shell.position.y = tankHeight / 2;
+                shell.castShadow = true;
+                shell.receiveShadow = true;
+                tankGroup.add(shell);
+
+                const roofCone = new THREE.Mesh(
+                    new THREE.ConeGeometry(tankRadius + 0.3, 2.8, 48),
+                    new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.35, metalness: 0.4 })
+                );
+                roofCone.position.y = tankHeight + 1.4;
+                roofCone.castShadow = true;
+                tankGroup.add(roofCone);
+
+                const ringMat = new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.4, metalness: 0.3 });
+                const topBand = new THREE.Mesh(new THREE.CylinderGeometry(tankRadius + 0.08, tankRadius + 0.08, 0.9, 48), ringMat);
+                topBand.position.y = tankHeight - 1.2;
+                tankGroup.add(topBand);
+
+                const bundWall = new THREE.Mesh(
+                    new THREE.BoxGeometry(tankRadius * 2.45, 1.8, tankRadius * 2.45),
+                    new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.85 })
+                );
+                bundWall.position.y = 0.9;
+                const bundFrame = new THREE.BoxHelper(bundWall, 0x94a3b8);
+                tankGroup.add(bundFrame);
+
+                const liquidMat = new THREE.MeshStandardMaterial({
+                    color: 0xd97706,
+                    emissive: 0x78350f,
+                    emissiveIntensity: 0.4,
+                    roughness: 0.15,
+                    metalness: 0.2
+                });
+                const liquidGeo = new THREE.CylinderGeometry(tankRadius - 0.35, tankRadius - 0.35, tankHeight - 0.5, 36);
+                liquidGeo.translate(0, (tankHeight - 0.5) / 2, 0);
+                const liquidMesh = new THREE.Mesh(liquidGeo, liquidMat);
+                liquidMesh.position.y = 0.2;
+                liquidMesh.scale.y = simState.shoreLevel;
+                tankGroup.add(liquidMesh);
+                shoreCargoMeshes.push(liquidMesh);
+
+                const branchPipe = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.4, 10, 16), pipeSteelMat);
+                branchPipe.rotation.x = Math.PI / 2;
+                branchPipe.position.set(0, 1.7, 14);
+                tankGroup.add(branchPipe);
+
+                scene.add(tankGroup);
+            });
+        }
+
+        // --- PEMBUATAN MARINE LOADING ARM HD ---
+        function buildMarineLoadingArm() {
+            const armRedMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, metalness: 0.5, roughness: 0.3 });
+            const armSteelMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, metalness: 0.8, roughness: 0.2 });
+            const counterWeightMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.4, roughness: 0.4 });
+
+            armBaseGroup = new THREE.Group();
+            armBaseGroup.position.set(0, 4.6, 0.5);
+
+            const pedestal = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 1.1, 4.5, 24), armRedMat);
+            pedestal.position.y = 2.25;
+            pedestal.castShadow = true;
+            armBaseGroup.add(pedestal);
+
+            armInnerGroup = new THREE.Group();
+            armInnerGroup.position.set(0, 4.5, 0);
+
+            const innerPipe = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.36, 7.5, 20), armSteelMat);
+            innerPipe.position.y = 3.75;
+            innerPipe.castShadow = true;
+            armInnerGroup.add(innerPipe);
+
+            const cwArm = new THREE.Mesh(new THREE.BoxGeometry(0.5, 3.2, 0.5), armRedMat);
+            cwArm.position.set(0, -1.2, -1.2);
+            cwArm.rotation.x = 0.4;
+            const cwBlock = new THREE.Mesh(new THREE.BoxGeometry(1.5, 1.4, 1.4), counterWeightMat);
+            cwBlock.position.set(0, -2.5, -1.8);
+            cwBlock.castShadow = true;
+            armInnerGroup.add(cwArm, cwBlock);
+
+            armOuterGroup = new THREE.Group();
+            armOuterGroup.position.set(0, 7.5, 0);
+
+            const swivelJoint = new THREE.Mesh(new THREE.SphereGeometry(0.55, 24, 24), armRedMat);
+            armOuterGroup.add(swivelJoint);
+
+            const outerPipe = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.32, 8.2, 20), armSteelMat);
+            outerPipe.position.y = 4.1;
+            outerPipe.castShadow = true;
+            armOuterGroup.add(outerPipe);
+
+            armCouplerMesh = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.55, 0.55, 0.9, 20),
+                new THREE.MeshStandardMaterial({ color: 0x10b981, metalness: 0.7, roughness: 0.15 })
+            );
+            armCouplerMesh.position.y = 8.2;
+            armOuterGroup.add(armCouplerMesh);
+
+            armInnerGroup.add(armOuterGroup);
+            armBaseGroup.add(armInnerGroup);
+            scene.add(armBaseGroup);
+
+            updateLoadingArmPose(0);
+        }
+
+        function updateLoadingArmPose(t) {
+            if (!armInnerGroup || !armOuterGroup) return;
+            armInnerGroup.rotation.x = THREE.MathUtils.lerp(-0.18, 0.58, t);
+            armOuterGroup.rotation.x = THREE.MathUtils.lerp(0.35, 1.42, t);
+            if (armCouplerMesh) {
+                armCouplerMesh.material.color.setHex(t > 0.95 ? 0x10b981 : 0xf59e0b);
+            }
+        }
+
+        // --- SKALA DRAFT HD (FWD, MID, AFT) & PLIMSOLL MARK ---
+        function createDraftScaleTexture(titleText) {
+            const canvas = document.createElement('canvas');
+            canvas.width = 512;
+            canvas.height = 2048;
+            const ctx = canvas.getContext('2d');
+
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            ctx.fillStyle = 'rgba(11, 17, 32, 0.82)';
+            ctx.fillRect(72, 36, 368, 1976);
+            ctx.strokeStyle = 'rgba(56, 189, 248, 0.65)';
+            ctx.lineWidth = 8;
+            ctx.strokeRect(72, 36, 368, 1976);
+
+            ctx.fillStyle = '#38bdf8';
+            ctx.font = 'bold 52px "JetBrains Mono", monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText(titleText, 256, 112);
+
+            const maxMeters = 20;
+            const topY = 160;
+            const bottomY = 1960;
+            const pxPerMeter = (bottomY - topY) / maxMeters;
+
+            ctx.font = 'bold 64px "JetBrains Mono", monospace';
+            ctx.textBaseline = 'middle';
+
+            for (let m = 2; m <= 18; m += 1) {
+                const y = bottomY - (m * pxPerMeter);
+                const isMajor = (m % 2 === 0);
+
+                ctx.fillStyle = m <= 12 ? '#fef08a' : '#ffffff';
+                if (isMajor) {
+                    ctx.fillRect(88, y - 9, 68, 18);
+                    ctx.fillRect(356, y - 9, 68, 18);
+                    ctx.fillText(`${m}m`, 256, y);
+                } else {
+                    ctx.fillRect(96, y - 5, 48, 10);
+                    ctx.fillRect(368, y - 5, 48, 10);
+                }
+            }
+
+            const tex = new THREE.CanvasTexture(canvas);
+            tex.anisotropy = 16;
+            return tex;
+        }
+
+        function createPlimsollTexture() {
+            const canvas = document.createElement('canvas');
+            canvas.width = 1024;
+            canvas.height = 1024;
+            const ctx = canvas.getContext('2d');
+            ctx.clearRect(0, 0, 1024, 1024);
+
+            const cx = 380;
+            const cy = 512;
+            const r = 160;
+
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = 28;
+            ctx.beginPath();
+            ctx.arc(cx, cy, r, 0, Math.PI * 2);
+            ctx.stroke();
+
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(cx - r - 56, cy - 14, (r + 56) * 2, 28);
+
+            ctx.font = 'bold 74px "Inter", sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('B', cx - r - 96, cy - 56);
+            ctx.fillText('I', cx + r + 96, cy - 56);
+
+            const gridX = 650;
+            ctx.fillRect(gridX, cy - 220, 24, 460);
+
+            const marks = [
+                { label: 'TF', dy: -190, dir: 1 },
+                { label: 'F',  dy: -110, dir: 1 },
+                { label: 'T',  dy: -70,  dir: -1 },
+                { label: 'S',  dy: 0,    dir: 1 },
+                { label: 'W',  dy: 80,   dir: 1 },
+                { label: 'WNA',dy: 170,  dir: 1 }
+            ];
+
+            ctx.font = 'bold 48px "JetBrains Mono", monospace';
+            marks.forEach(mk => {
+                const y = cy + mk.dy;
+                if (mk.dir === 1) {
+                    ctx.fillRect(gridX, y - 12, 96, 24);
+                    ctx.textAlign = 'left';
+                    ctx.fillText(mk.label, gridX + 112, y);
+                } else {
+                    ctx.fillRect(gridX - 88, y - 12, 88, 24);
+                    ctx.textAlign = 'right';
+                    ctx.fillText(mk.label, gridX - 100, y);
+                }
+            });
+
+            const tex = new THREE.CanvasTexture(canvas);
+            tex.anisotropy = 16;
+            return tex;
+        }
+
+        // --- PEMBUATAN KAPAL TANKER ULTRA HD & VISUALISASI KOLOM UKC ---
+        function buildTankerShip() {
+            tankerGroup = new THREE.Group();
+            tankerGroup.position.set(0, 0, 14.5);
+
+            const shipLength = 76;
+            const shipWidth = 15;
+
+            const lowerHullMat = new THREE.MeshStandardMaterial({
+                color: 0xb91c1c,
+                roughness: 0.35,
+                metalness: 0.3,
+                transparent: true,
+                opacity: 1.0
+            });
+            const lowerHull = new THREE.Mesh(new THREE.BoxGeometry(shipLength - 14, 7.2, shipWidth), lowerHullMat);
+            lowerHull.position.set(0, -0.9, 0);
+            lowerHull.castShadow = true;
+            lowerHull.receiveShadow = true;
+            tankerGroup.add(lowerHull);
+            hullCutawayMeshes.push(lowerHull);
+
+            const bootStripeMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.25 });
+            const bootStripe = new THREE.Mesh(new THREE.BoxGeometry(shipLength - 13.8, 0.28, shipWidth + 0.08), bootStripeMat);
+            bootStripe.position.set(0, 2.7, 0);
+            tankerGroup.add(bootStripe);
+
+            const upperHullMat = new THREE.MeshStandardMaterial({
+                color: 0x0f172a,
+                roughness: 0.35,
+                metalness: 0.4,
+                transparent: true,
+                opacity: 1.0
+            });
+            const upperHull = new THREE.Mesh(new THREE.BoxGeometry(shipLength - 14, 4.8, shipWidth), upperHullMat);
+            upperHull.position.set(0, 5.1, 0);
+            upperHull.castShadow = true;
+            upperHull.receiveShadow = true;
+            tankerGroup.add(upperHull);
+            hullCutawayMeshes.push(upperHull);
+
+            // Skala Draft FWD, MID, AFT & Plimsoll Mark pada kedua sisi lambung
+            const fwdTex = createDraftScaleTexture('FWD');
+            const midTex = createDraftScaleTexture('MID');
+            const aftTex = createDraftScaleTexture('AFT');
+            const plimsollTex = createPlimsollTexture();
+
+            const scalePositions = [
+                { x: 26, tex: fwdTex },
+                { x: 0,  tex: midTex },
+                { x: -26, tex: aftTex }
+            ];
+
+            [-1, 1].forEach(sideSign => {
+                const zPos = sideSign * (shipWidth / 2 + 0.06);
+                const rotY = sideSign === 1 ? 0 : Math.PI;
+
+                scalePositions.forEach(sp => {
+                    const planeMat = new THREE.MeshBasicMaterial({
+                        map: sp.tex,
+                        transparent: true,
+                        depthWrite: false
+                    });
+                    const plane = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 12.0), planeMat);
+                    plane.position.set(sp.x, 1.5, zPos);
+                    plane.rotation.y = rotY;
+                    tankerGroup.add(plane);
+                });
+
+                const plimsollMat = new THREE.MeshBasicMaterial({
+                    map: plimsollTex,
+                    transparent: true,
+                    depthWrite: false
+                });
+                const plimsollMesh = new THREE.Mesh(new THREE.PlaneGeometry(4.4, 4.4), plimsollMat);
+                plimsollMesh.position.set(sideSign * 4.2, 3.1, zPos);
+                plimsollMesh.rotation.y = rotY;
+                tankerGroup.add(plimsollMesh);
+            });
+
+            // Haluan Kapal (Bow) & Bulbous Bow
+            const bowGroup = new THREE.Group();
+            bowGroup.position.set(shipLength / 2 - 7, 2.5, 0);
+
+            const bowShape = new THREE.ConeGeometry(shipWidth / 2, 14, 6);
+            bowShape.rotateY(Math.PI / 4);
+            bowShape.rotateZ(-Math.PI / 2);
+            bowShape.scale(1, 0.82, 1.35);
+            const bowMesh = new THREE.Mesh(bowShape, upperHullMat);
+            bowMesh.position.set(7, 1.2, 0);
+            bowMesh.castShadow = true;
+            bowGroup.add(bowMesh);
+
+            const bulbBow = new THREE.Mesh(new THREE.SphereGeometry(2.5, 24, 24), lowerHullMat);
+            bulbBow.scale.set(2.3, 0.95, 1.0);
+            bulbBow.position.set(11, -4.5, 0);
+            bulbBow.castShadow = true;
+            bowGroup.add(bulbBow);
+            tankerGroup.add(bowGroup);
+
+            // Buritan Kapal (Stern)
+            const stern = new THREE.Mesh(new THREE.BoxGeometry(9, 10.5, shipWidth - 1.5), upperHullMat);
+            stern.position.set(-shipLength / 2 + 3.5, 2.2, 0);
+            stern.castShadow = true;
+            tankerGroup.add(stern);
+
+            // Dek Utama
+            const deckMat = new THREE.MeshStandardMaterial({
+                color: 0x7f1d1d,
+                roughness: 0.65,
+                metalness: 0.2,
+                transparent: true,
+                opacity: 1.0
+            });
+            const mainDeck = new THREE.Mesh(new THREE.BoxGeometry(shipLength - 13, 0.3, shipWidth - 0.4), deckMat);
+            mainDeck.position.set(0, 7.5, 0);
+            mainDeck.receiveShadow = true;
+            tankerGroup.add(mainDeck);
+            hullCutawayMeshes.push(mainDeck);
+
+            // 4 Tangki Kargo Internal Kapal (untuk Mode X-Ray)
+            const cargoLiquidMat = new THREE.MeshStandardMaterial({
+                color: 0xf59e0b,
+                emissive: 0x92400e,
+                emissiveIntensity: 0.45,
+                roughness: 0.15,
+                metalness: 0.25
+            });
+            const tankOffsetsX = [-16, -5.5, 5.5, 16];
+            tankOffsetsX.forEach(ox => {
+                const frame = new THREE.Mesh(
+                    new THREE.BoxGeometry(9.2, 7.5, shipWidth - 2.2),
+                    new THREE.MeshBasicMaterial({ color: 0x38bdf8, wireframe: true, transparent: true, opacity: 0.3 })
+                );
+                frame.position.set(ox, 2.8, 0);
+                tankerGroup.add(frame);
+
+                const cGeo = new THREE.BoxGeometry(8.8, 7.0, shipWidth - 2.6);
+                cGeo.translate(0, 3.5, 0);
+                const cMesh = new THREE.Mesh(cGeo, cargoLiquidMat);
+                cMesh.position.set(ox, -0.8, 0);
+                cMesh.scale.y = simState.shipLevel;
+                tankerGroup.add(cMesh);
+                shipCargoMeshes.push(cMesh);
+            });
+
+            // Pipa Dek & Manifold Kapal
+            const deckPipeMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, metalness: 0.8, roughness: 0.2 });
+            const deckMainPipe = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 46, 16), deckPipeMat);
+            deckMainPipe.rotation.z = Math.PI / 2;
+            deckMainPipe.position.set(2, 8.3, 0);
+            deckMainPipe.castShadow = true;
+            tankerGroup.add(deckMainPipe);
+
+            const dripTray = new THREE.Mesh(
+                new THREE.BoxGeometry(6, 0.4, 2.5),
+                new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.5 })
+            );
+            dripTray.position.set(0, 7.8, -6.0);
+            tankerGroup.add(dripTray);
+
+            [-1.2, 0, 1.2].forEach(mx => {
+                const mPipe = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 7.2, 16), deckPipeMat);
+                mPipe.rotation.x = Math.PI / 2;
+                mPipe.position.set(mx, 8.4, -3.5);
+                tankerGroup.add(mPipe);
+
+                const valveMat = new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.3, metalness: 0.3 });
+                const valveWheel = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.09, 12, 24), valveMat);
+                valveWheel.position.set(mx, 9.1, -5.8);
+                tankerGroup.add(valveWheel);
+                manifoldValves.push(valveWheel);
+            });
+
+            // Anjungan Kapal (Bridge & Superstructure)
+            const bridgeGroup = new THREE.Group();
+            bridgeGroup.position.set(-29, 7.6, 0);
+
+            const whiteCabinMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.35 });
+            const glassMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.05, metalness: 0.95 });
+
+            const tier1 = new THREE.Mesh(new THREE.BoxGeometry(9.5, 3.2, 12.5), whiteCabinMat);
+            tier1.position.y = 1.6;
+            tier1.castShadow = true;
+
+            const tier2 = new THREE.Mesh(new THREE.BoxGeometry(7.5, 2.8, 10.5), whiteCabinMat);
+            tier2.position.set(0.5, 4.6, 0);
+            tier2.castShadow = true;
+
+            const wheelhouse = new THREE.Mesh(new THREE.BoxGeometry(5.5, 2.5, 13.8), whiteCabinMat);
+            wheelhouse.position.set(1.2, 7.2, 0);
+            wheelhouse.castShadow = true;
+
+            const windows = new THREE.Mesh(new THREE.BoxGeometry(5.65, 0.9, 13.95), glassMat);
+            windows.position.set(1.25, 7.5, 0);
+
+            const funnel = new THREE.Mesh(
+                new THREE.CylinderGeometry(1.1, 1.5, 4.2, 20),
+                new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.35 })
+            );
+            funnel.position.set(-2.8, 7.5, 0);
+            funnel.castShadow = true;
+
+            const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.25, 4.2, 12), whiteCabinMat);
+            mast.position.set(1.2, 10.2, 0);
+
+            radarMesh = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.25, 3.2), whiteCabinMat);
+            radarMesh.position.set(1.2, 11.8, 0);
+
+            bridgeGroup.add(tier1, tier2, wheelhouse, windows, funnel, mast, radarMesh);
+            tankerGroup.add(bridgeGroup);
+
+            const shipMooringLocal = [
+                new THREE.Vector3(-34, 7.8, -6.2),
+                new THREE.Vector3(-22, 7.8, -6.8),
+                new THREE.Vector3(22, 7.8, -6.8),
+                new THREE.Vector3(34, 7.8, -5.5)
+            ];
+            shipMooringLocal.forEach(v => mooringAnchorsShip.push(v));
+
+            scene.add(tankerGroup);
+
+            // Indikator Garis Permukaan Air Bercahaya (Waterline Ring)
+            const ringGeo = new THREE.BoxGeometry(shipLength - 11.2, 0.16, shipWidth + 0.6);
+            const ringMat = new THREE.MeshBasicMaterial({
+                color: 0x22d3ee,
+                transparent: true,
+                opacity: 0.92
+            });
+            waterlineRingMesh = new THREE.Mesh(ringGeo, ringMat);
+            waterlineRingMesh.position.set(0, 0.05, 14.5);
+            scene.add(waterlineRingMesh);
+
+            // Kolom Air Transparan (Water Column Gauge) antara Permukaan Air & Dasar Laut
+            const colGeo = new THREE.CylinderGeometry(1.15, 1.15, 1, 24, 1, true);
+            const colMat = new THREE.MeshBasicMaterial({
+                color: 0x38bdf8,
+                transparent: true,
+                opacity: 0.16,
+                side: THREE.DoubleSide,
+                depthWrite: false
+            });
+            waterColumnMesh = new THREE.Mesh(colGeo, colMat);
+            scene.add(waterColumnMesh);
+
+            // Indikator Pilar UKC (Lunas Kapal ke Dasar Laut)
+            const ukcGeo = new THREE.CylinderGeometry(0.22, 0.22, 1, 16);
+            const ukcMat = new THREE.MeshBasicMaterial({ color: 0x10b981 });
+            ukcLineMesh = new THREE.Mesh(ukcGeo, ukcMat);
+            scene.add(ukcLineMesh);
+
+            const discGeo = new THREE.CylinderGeometry(1.2, 1.2, 0.16, 24);
+            keelMarkerMesh = new THREE.Mesh(discGeo, ukcMat);
+            seabedMarkerMesh = new THREE.Mesh(discGeo, ukcMat);
+            scene.add(keelMarkerMesh);
+            scene.add(seabedMarkerMesh);
+        }
+
+        // --- PEMBUATAN EFEK BUSA / BUIH OMBAK DI LAMBUNG KAPAL & TIANG DERMAGA ---
+        function buildWaveFoamEffects() {
+            // Buih ombak mengelilingi lambung kapal tanker
+            const wakeGeo = new THREE.RingGeometry(8.2, 9.6, 64);
+            wakeGeo.rotateX(-Math.PI / 2);
+            wakeGeo.scale(4.6, 1, 1.08);
+            const wakeMat = new THREE.MeshBasicMaterial({
+                color: 0xe0f2fe,
+                transparent: true,
+                opacity: 0.35,
+                side: THREE.DoubleSide,
+                depthWrite: false
+            });
+            hullWakeMesh = new THREE.Mesh(wakeGeo, wakeMat);
+            hullWakeMesh.position.set(0, 0.06, 14.5);
+            scene.add(hullWakeMesh);
+
+            // Buih ombak di sekitar tiang dermaga & dolphin
+            const foamLocations = [
+                new THREE.Vector3(-36, 0.06, 0),
+                new THREE.Vector3(-24, 0.06, 0),
+                new THREE.Vector3(-16, 0.06, 1),
+                new THREE.Vector3(0, 0.06, 1),
+                new THREE.Vector3(16, 0.06, 1),
+                new THREE.Vector3(24, 0.06, 0),
+                new THREE.Vector3(36, 0.06, 0)
+            ];
+
+            foamLocations.forEach((loc, idx) => {
+                const fGeo = new THREE.RingGeometry(0.8, 1.8, 24);
+                fGeo.rotateX(-Math.PI / 2);
+                const fMat = new THREE.MeshBasicMaterial({
+                    color: 0xf0f9ff,
+                    transparent: true,
+                    opacity: 0.4,
+                    side: THREE.DoubleSide,
+                    depthWrite: false
+                });
+                const fMesh = new THREE.Mesh(fGeo, fMat);
+                fMesh.position.copy(loc);
+                scene.add(fMesh);
+                foamRings.push({ mesh: fMesh, phase: idx * 0.9, basePos: loc.clone() });
+            });
+        }
+
+        function buildMooringLines() {
+            const ropeMat = new THREE.LineBasicMaterial({ color: 0xfef08a, linewidth: 3 });
+            for (let i = 0; i < mooringAnchorsJetty.length; i++) {
+                const geo = new THREE.BufferGeometry().setFromPoints([
+                    mooringAnchorsJetty[i],
+                    mooringAnchorsJetty[i].clone()
+                ]);
+                const line = new THREE.Line(geo, ropeMat);
+                line.visible = false;
+                scene.add(line);
+                mooringLines.push(line);
+            }
+        }
+
+        function updateMooringLinesGeometry() {
+            for (let i = 0; i < mooringLines.length; i++) {
+                const line = mooringLines[i];
+                line.visible = simState.mooringConnected;
+                if (simState.mooringConnected) {
+                    const pStart = mooringAnchorsJetty[i];
+                    const pEnd = mooringAnchorsShip[i].clone().applyMatrix4(tankerGroup.matrixWorld);
+                    line.geometry.setFromPoints([pStart, pEnd]);
+                }
+            }
+        }
+
+        function buildFlowParticles() {
+            const pGeo = new THREE.SphereGeometry(0.26, 12, 12);
+            const pMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
+
+            for (let i = 0; i < 55; i++) {
+                const mesh = new THREE.Mesh(pGeo, pMat);
+                mesh.visible = false;
+                scene.add(mesh);
+                flowParticles.push({
+                    mesh: mesh,
+                    progress: i / 55
+                });
+            }
+
+            const sGeo = new THREE.SphereGeometry(0.6, 12, 12);
+            const sMat = new THREE.MeshBasicMaterial({ color: 0xcbd5e1, transparent: true, opacity: 0.28 });
+            for (let i = 0; i < 20; i++) {
+                const sm = new THREE.Mesh(sGeo, sMat.clone());
+                sm.position.set(-31.8, 16 + i * 0.8, 14.5);
+                scene.add(sm);
+                smokeParticles.push({ mesh: sm, offset: i * 0.35 });
+            }
+        }
+
+        function updateFlowParticles(dt) {
+            const isFlowing = simState.flowRate > 50;
+            const pathPoints = [
+                new THREE.Vector3(0, 8.6, 8.5),
+                new THREE.Vector3(0, 11.2, 4.5),
+                new THREE.Vector3(0, 9.2, 0.5),
+                new THREE.Vector3(0, 5.2, -52),
+                new THREE.Vector3(0, 5.2, -66),
+                new THREE.Vector3(0, 5.2, -75)
+            ];
+
+            if (simState.mode === 'load') {
+                pathPoints.reverse();
+            }
+
+            const curve = new THREE.CatmullRomCurve3(pathPoints);
+            const particleColor = simState.mode === 'unload' ? 0xf59e0b : 0x38bdf8;
+
+            flowParticles.forEach(p => {
+                p.mesh.visible = isFlowing;
+                if (isFlowing) {
+                    p.mesh.material.color.setHex(particleColor);
+                    p.progress += dt * 0.5 * simState.speed;
+                    if (p.progress > 1) p.progress -= 1;
+                    const pos = curve.getPointAt(p.progress);
+                    p.mesh.position.copy(pos);
+                }
+            });
+        }
+
+        // --- KALKULASI HIDROSTATIK DRAFT (FWD/MID/AFT), TRIM & NET UKC ---
+        function recalculateHydrostatics() {
+            // Mean Draft (MID) berdasarkan level tangki kargo (6.50m kosong s/d 15.80m penuh)
+            simState.draft = THREE.MathUtils.lerp(6.50, 15.80, simState.shipLevel);
+
+            // Trim kapal (kapal tanker kosong cenderung sedikit trim by stern lebih besar)
+            simState.trim = THREE.MathUtils.lerp(0.80, 0.30, simState.shipLevel);
+            simState.draftFwd = simState.draft - (simState.trim / 2);
+            simState.draftAft = simState.draft + (simState.trim / 2);
+            simState.freeboard = 20.0 - simState.draft;
+
+            // Kedalaman total air pelabuhan (Chart Depth + Pasang Surut)
+            const totalWaterDepth = simState.basinChartDepth + simState.tideLevel;
+
+            // Static UKC menggunakan draft terdalam (Draft AFT)
+            simState.staticUkc = totalWaterDepth - simState.draftAft;
+
+            // Wave Allowance (pengurangan jarak aman lunas akibat heave & pitch ombak laut)
+            simState.waveAllowance = simState.waveHeight * 0.62;
+
+            // Net / Effective UKC
+            simState.ukc = simState.staticUkc - simState.waveAllowance;
+        }
+
+        // --- PEMBARUAN POSISI 3D KAPAL, AIR LAUT, SKALA DRAFT & KOLOM UKC ---
+        function updateShipDraftPosition(elapsed = 0) {
+            recalculateHydrostatics();
+
+            const waterSurfaceY = simState.tideLevel * 0.6;
+            const localWaveHeave = getOceanWaveElevation(0, 14.5, elapsed) * 0.55;
+
+            if (waterMesh) {
+                waterMesh.position.y = waterSurfaceY;
+            }
+            if (waterlineRingMesh) {
+                waterlineRingMesh.position.y = waterSurfaceY + localWaveHeave + 0.05;
+            }
+
+            // Kedalaman terendam dalam satuan 3D (1m = 0.6 unit)
+            const submerged3D = simState.draft * 0.6;
+            const keelLocalY = -4.5;
+            tankerGroup.position.y = (waterSurfaceY + localWaveHeave) - (keelLocalY + submerged3D);
+
+            // Dasar Laut (Seabed)
+            const seabedY = -(simState.basinChartDepth * 0.6);
+            if (seabedMesh) seabedMesh.position.y = seabedY;
+            if (seabedGrid) seabedGrid.position.y = seabedY + 0.05;
+
+            // Visualisasi Pilar UKC & Kolom Air Transparan di Sisi Lambung Kapal (x = 14, z = 22.3)
+            const keelWorldY = tankerGroup.position.y + keelLocalY;
+            const surfaceWorldY = waterSurfaceY + localWaveHeave;
+
+            if (waterColumnMesh) {
+                const totalColHeight = Math.max(0.1, surfaceWorldY - seabedY);
+                waterColumnMesh.position.set(14, (surfaceWorldY + seabedY) / 2, 22.3);
+                waterColumnMesh.scale.set(1, totalColHeight, 1);
+            }
+
+            if (ukcLineMesh && keelMarkerMesh && seabedMarkerMesh) {
+                const ukc3D = Math.max(0.05, keelWorldY - seabedY);
+                const midY = (keelWorldY + seabedY) / 2;
+                const ukcColor = simState.ukc < 1.5 ? 0xef4444 : (simState.ukc < 2.5 ? 0xf59e0b : 0x10b981);
+
+                ukcLineMesh.position.set(14, midY, 22.3);
+                ukcLineMesh.scale.set(1, ukc3D, 1);
+                ukcLineMesh.material.color.setHex(ukcColor);
+
+                keelMarkerMesh.position.set(14, keelWorldY, 22.3);
+                keelMarkerMesh.material.color.setHex(ukcColor);
+
+                seabedMarkerMesh.position.set(14, seabedY + 0.08, 22.3);
+                seabedMarkerMesh.material.color.setHex(ukcColor);
+            }
+        }
+
+        // --- KONTROL INTERAKTIF OMBAK & KEDALAMAN AIR ---
+        function onWaveConditionChange() {
+            const waveVal = parseFloat(document.getElementById('slider-wave').value);
+            simState.waveHeight = waveVal;
+
+            // Update tombol preset kondisi laut
+            document.querySelectorAll('.sea-btn').forEach(b => {
+                b.className = "sea-btn py-1 px-1.5 rounded text-[10px] font-semibold bg-slate-800/80 text-slate-300 hover:bg-slate-700 border border-slate-700 transition";
+            });
+            if (waveVal <= 0.5) {
+                document.getElementById('sea-calm').className = "sea-btn py-1 px-1.5 rounded text-[10px] font-semibold bg-cyan-600/80 text-white border border-cyan-400/50 transition";
+            } else if (waveVal <= 1.5) {
+                document.getElementById('sea-moderate').className = "sea-btn py-1 px-1.5 rounded text-[10px] font-semibold bg-sky-600/80 text-white border border-sky-400/50 transition";
+            } else {
+                document.getElementById('sea-rough').className = "sea-btn py-1 px-1.5 rounded text-[10px] font-semibold bg-amber-600/80 text-white border border-amber-400/50 transition";
+            }
+
+            updateShipDraftPosition(clock.getElapsedTime());
+            updateTelemetryUI();
+        }
+
+        function setSeaStatePreset(heightVal, type) {
+            document.getElementById('slider-wave').value = heightVal;
+            onWaveConditionChange();
+            const labels = {
+                calm: "Kondisi Laut Tenang (Ombak 0.25 m)",
+                moderate: "Kondisi Laut Sedang (Ombak 1.10 m)",
+                rough: "Kondisi Laut Berombak Tinggi (Ombak 2.20 m)"
+            };
+            showToast("🌊", labels[type]);
+        }
+
+        function onEnvironmentDepthChange() {
+            const tideVal = parseFloat(document.getElementById('slider-tide').value);
+            const basinVal = parseFloat(document.getElementById('slider-basin').value);
+            simState.tideLevel = tideVal;
+            simState.basinChartDepth = basinVal;
+
+            updateShipDraftPosition(clock.getElapsedTime());
+            updateTelemetryUI();
+        }
+
+        // --- LABEL 3D INTERAKTIF ---
+        function initLabels() {
+            const container = document.getElementById('labels-container');
+            const defs = [
+                { id: 'lbl-arm', text: '🦾 Marine Loading Arm', pos: new THREE.Vector3(0, 12.5, 1.5), cam: 'manifold' },
+                { id: 'lbl-manifold', text: '🔧 Manifold & Katup Kapal', pos: new THREE.Vector3(0, 10.5, 8.5), cam: 'manifold' },
+                { id: 'lbl-draft', text: '📏 Skala Draft & Plimsoll Mark', pos: new THREE.Vector3(0, 3.0, 22.3), cam: 'draft' },
+                { id: 'lbl-ukc', text: '🌊 Kolom Air & Net UKC', pos: new THREE.Vector3(14, -5.5, 22.4), cam: 'draft' },
+                { id: 'lbl-tank-ship', text: '🚢 Tangki Kargo Kapal', pos: new THREE.Vector3(14, 9.5, 14.5), cam: 'xray' },
+                { id: 'lbl-mooring', text: '⚓ Tali Tambat (Mooring)', pos: new THREE.Vector3(-22, 6.5, 5.5), cam: 'overview' },
+                { id: 'lbl-pump', text: '⚡ Stasiun Pompa Booster', pos: new THREE.Vector3(0, 9.5, -52), cam: 'shore' },
+                { id: 'lbl-tank-shore', text: '🛢️ Tangki Penyimpanan Darat', pos: new THREE.Vector3(0, 22, -85), cam: 'shore' }
+            ];
+
+            defs.forEach(d => {
+                const el = document.createElement('div');
+                el.className = 'label-3d glass-pill px-2.5 py-1 rounded-full text-[11px] font-semibold text-sky-100 whitespace-nowrap flex items-center gap-1.5';
+                el.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-sky-400"></span>${d.text}`;
+                el.onclick = () => setCameraPreset(d.cam);
+                container.appendChild(el);
+                labelElements.push({ el, pos: d.pos });
+            });
+        }
+
+        function updateLabelsProjection() {
+            if (!labelsVisible) return;
+            const halfW = window.innerWidth / 2;
+            const halfH = window.innerHeight / 2;
+
+            labelElements.forEach(item => {
+                const v = item.pos.clone();
+                v.project(camera);
+
+                if (v.z > 1) {
+                    item.el.style.display = 'none';
+                } else {
+                    item.el.style.display = 'flex';
+                    const x = (v.x * halfW) + halfW;
+                    const y = -(v.y * halfH) + halfH;
+                    item.el.style.left = `${x}px`;
+                    item.el.style.top = `${y}px`;
+                }
+            });
+        }
+
+        function renderSOPList() {
+            const listEl = document.getElementById('sop-steps-list');
+            const steps = sopDefinitions[simState.mode];
+            listEl.innerHTML = '';
+
+            steps.forEach(item => {
+                const isDone = simState.currentStep > item.step || (simState.currentStep === item.step && simState.stepProgress >= 1);
+                const isActive = simState.currentStep === item.step && !isDone;
+
+                let cardStyle = 'bg-slate-900/60 border-slate-700/60 text-slate-300 hover:bg-slate-800/80';
+                let badge = `<span class="w-5 h-5 rounded-full bg-slate-800 border border-slate-600 text-[10px] font-bold flex items-center justify-center shrink-0">${item.step}</span>`;
+
+                if (isDone) {
+                    cardStyle = 'bg-emerald-950/45 border-emerald-500/40 text-emerald-200';
+                    badge = `<span class="w-5 h-5 rounded-full bg-emerald-500 text-slate-950 text-[10px] font-bold flex items-center justify-center shrink-0">✓</span>`;
+                } else if (isActive) {
+                    cardStyle = 'bg-sky-950/70 border-sky-400 text-white shadow-md shadow-sky-900/30';
+                    badge = `<span class="w-5 h-5 rounded-full bg-sky-500 text-white text-[10px] font-bold flex items-center justify-center shrink-0 animate-pulse">${item.step}</span>`;
+                }
+
+                const btn = document.createElement('button');
+                btn.className = `w-full text-left p-2 rounded-xl border transition-all flex items-start gap-2.5 ${cardStyle}`;
+                btn.onclick = () => triggerManualStep(item.step);
+                btn.innerHTML = `
+                    ${badge}
+                    <div class="min-w-0 flex-1">
+                        <div class="text-xs font-semibold truncate">${item.title}</div>
+                        <div class="text-[10px] opacity-75 truncate mt-0.5">${item.short}</div>
+                    </div>
+                `;
+                listEl.appendChild(btn);
+            });
+
+            document.getElementById('step-counter').textContent = `Tahap ${simState.currentStep}/6`;
+        }
+
+        function updateEducationalBox() {
+            const steps = sopDefinitions[simState.mode];
+            if (simState.currentStep === 0) {
+                document.getElementById('edu-icon').textContent = 'ℹ️';
+                document.getElementById('edu-title').textContent = simState.mode === 'unload'
+                    ? 'Siap Bongkar Muatan (Unloading Terminal)'
+                    : 'Siap Muat Kargo Cair (Loading Terminal)';
+                document.getElementById('edu-desc').innerHTML = simState.mode === 'unload'
+                    ? 'Kapal tanker tiba dengan muatan <strong>85% (34.000 m³)</strong> siap dibongkar. Atur <strong>Tinggi Ombak & Pasang Surut</strong> untuk melihat pengaruhnya terhadap draft kapal dan jarak aman dasar laut (Net UKC).'
+                    : 'Kapal tanker kosong (<strong>15% / 6.000 m³</strong>) siap diisi kargo dari tangki darat. Amati bagaimana penambahan muatan menurunkan draft kapal dan mengurangi Net UKC.';
+                document.getElementById('edu-safety').textContent = 'Pastikan sistem ESD (Emergency Shutdown) aktif & bebas percikan api di area dermaga.';
+                return;
+            }
+
+            const currentDef = steps[simState.currentStep - 1];
+            if (currentDef) {
+                document.getElementById('edu-icon').textContent = currentDef.icon;
+                document.getElementById('edu-title').textContent = `Tahap ${currentDef.step}: ${currentDef.title}`;
+                document.getElementById('edu-desc').textContent = currentDef.desc;
+                document.getElementById('edu-safety').textContent = currentDef.safety;
+            }
+        }
+
+        function updateTelemetryUI() {
+            const shipPct = simState.shipLevel * 100;
+            const shorePct = simState.shoreLevel * 100;
+            const shipVol = Math.round(simState.shipLevel * 40000);
+            const shoreVol = Math.round(simState.shoreLevel * 60000);
+
+            document.getElementById('val-ship-tank').textContent = `${shipPct.toFixed(1)}%`;
+            document.getElementById('bar-ship-tank').style.width = `${shipPct}%`;
+            document.getElementById('val-ship-vol').textContent = `${shipVol.toLocaleString('id-ID')} m³`;
+
+            document.getElementById('val-shore-tank').textContent = `${shorePct.toFixed(1)}%`;
+            document.getElementById('bar-shore-tank').style.width = `${shorePct}%`;
+            document.getElementById('val-shore-vol').textContent = `${shoreVol.toLocaleString('id-ID')} m³`;
+
+            document.getElementById('val-flow').textContent = simState.flowRate.toLocaleString('id-ID');
+            document.getElementById('val-pressure').textContent = simState.pressure.toFixed(1);
+
+            // Draft FWD, MID, AFT, Trim & Freeboard
+            document.getElementById('val-draft-fwd').textContent = `${simState.draftFwd.toFixed(2)} m`;
+            document.getElementById('val-draft').textContent = `${simState.draft.toFixed(2)} m`;
+            document.getElementById('val-draft-aft').textContent = `${simState.draftAft.toFixed(2)} m`;
+            document.getElementById('val-freeboard').textContent = `${simState.freeboard.toFixed(2)} m`;
+            document.getElementById('val-trim').textContent = `+${simState.trim.toFixed(2)}m Stern`;
+            document.getElementById('val-static-ukc').textContent = `${simState.staticUkc.toFixed(2)} m`;
+
+            // Wave Height Status Label
+            let seaDesc = "Tenang";
+            if (simState.waveHeight > 1.5) seaDesc = "Berombak";
+            else if (simState.waveHeight > 0.5) seaDesc = "Sedang";
+            document.getElementById('val-wave-height').textContent = `${simState.waveHeight.toFixed(2)} m (${seaDesc})`;
+            document.getElementById('val-wave-allow').textContent = `-${simState.waveAllowance.toFixed(2)} m`;
+
+            // Net UKC Alert & Status
+            const ukcEl = document.getElementById('val-ukc');
+            const ukcBox = document.getElementById('val-ukc-box');
+            const ukcBadge = document.getElementById('ukc-status-badge');
+            const ukcWarn = document.getElementById('ukc-warning-box');
+
+            ukcEl.textContent = simState.ukc.toFixed(2);
+            if (simState.ukc < 1.5) {
+                ukcBox.className = "text-[11px] font-mono-tech font-bold text-rose-400 mt-0.5 animate-pulse";
+                ukcBadge.textContent = "BAHAYA (<1.5m)";
+                ukcBadge.className = "px-2 py-0.5 rounded-full text-[9px] font-bold bg-rose-500/25 text-rose-300 border border-rose-500/60 animate-pulse";
+                ukcWarn.classList.remove('hidden');
+            } else if (simState.ukc < 2.5) {
+                ukcBox.className = "text-[11px] font-mono-tech font-bold text-amber-300 mt-0.5";
+                ukcBadge.textContent = "WASPADA";
+                ukcBadge.className = "px-2 py-0.5 rounded-full text-[9px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40";
+                ukcWarn.classList.add('hidden');
+            } else {
+                ukcBox.className = "text-[11px] font-mono-tech font-bold text-emerald-400 mt-0.5";
+                ukcBadge.textContent = "UKC AMAN";
+                ukcBadge.className = "px-2 py-0.5 rounded-full text-[9px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40";
+                ukcWarn.classList.add('hidden');
+            }
+
+            const tideLabel = simState.tideLevel > 0
+                ? `+${simState.tideLevel.toFixed(1)} m (Pasang)`
+                : (simState.tideLevel < 0 ? `${simState.tideLevel.toFixed(1)} m (Surut)` : `0.0 m (Normal)`);
+            document.getElementById('val-tide').textContent = tideLabel;
+            document.getElementById('val-basin-depth').textContent = `${simState.basinChartDepth.toFixed(1)} m`;
+            document.getElementById('val-total-water').textContent = `${(simState.basinChartDepth + simState.tideLevel).toFixed(1)} m`;
+
+            const valveEl = document.getElementById('val-valve');
+            if (simState.valvesOpen) {
+                valveEl.textContent = "BUKA";
+                valveEl.className = "text-xs font-mono-tech font-bold text-emerald-400 mt-0.5";
+            } else {
+                valveEl.textContent = "TUTUP";
+                valveEl.className = "text-xs font-mono-tech font-bold text-rose-400 mt-0.5";
+            }
+
+            const pumpBadge = document.getElementById('pump-status-badge');
+            if (simState.flowRate > 100) {
+                pumpBadge.textContent = "POMPA AKTIF";
+                pumpBadge.className = "px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 animate-pulse";
+            } else if (simState.currentStep > 0 && simState.currentStep < 6) {
+                pumpBadge.textContent = "PROSES SOP";
+                pumpBadge.className = "px-2 py-0.5 rounded-full text-[10px] font-bold bg-sky-500/20 text-sky-300 border border-sky-500/40";
+            } else {
+                pumpBadge.textContent = "STANDBY";
+                pumpBadge.className = "px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-800 text-slate-400 border border-slate-600";
+            }
+
+            // Mobile Bar Updates
+            document.getElementById('mob-ship').textContent = `${Math.round(shipPct)}%`;
+            document.getElementById('mob-draft').textContent = `${simState.draft.toFixed(1)}m`;
+            document.getElementById('mob-wave').textContent = `${simState.waveHeight.toFixed(1)}m`;
+            const mobUkc = document.getElementById('mob-ukc');
+            mobUkc.textContent = `${simState.ukc.toFixed(1)}m`;
+            mobUkc.className = simState.ukc < 1.5 ? "text-rose-400 font-mono-tech animate-pulse" : "text-emerald-400 font-mono-tech";
+        }
+
+        function setOperationMode(mode) {
+            simState.mode = mode;
+            const btnUnload = document.getElementById('mode-unload');
+            const btnLoad = document.getElementById('mode-load');
+
+            if (mode === 'unload') {
+                btnUnload.className = "py-2 px-2 rounded-lg text-xs font-semibold transition-all bg-sky-600 text-white shadow";
+                btnLoad.className = "py-2 px-2 rounded-lg text-xs font-semibold transition-all text-slate-400 hover:text-white";
+                showToast("⬇️", "Mode Bongkar Muatan (Kapal ➔ Tangki Darat)");
+            } else {
+                btnLoad.className = "py-2 px-2 rounded-lg text-xs font-semibold transition-all bg-sky-600 text-white shadow";
+                btnUnload.className = "py-2 px-2 rounded-lg text-xs font-semibold transition-all text-slate-400 hover:text-white";
+                showToast("⬆️", "Mode Muat Kargo (Tangki Darat ➔ Kapal)");
+            }
+            resetSimulation(false);
+        }
+
+        function resetSimulation(notify = true) {
+            simState.isPlaying = false;
+            simState.currentStep = 0;
+            simState.stepProgress = 0;
+            simState.flowRate = 0;
+            simState.pressure = 0;
+            simState.valvesOpen = false;
+            simState.mooringConnected = false;
+            simState.armConnected = false;
+            simState.armAnimProgress = 0;
+
+            if (simState.mode === 'unload') {
+                simState.shipLevel = 0.85;
+                simState.shoreLevel = 0.20;
+                simState.targetShipLevel = 0.15;
+                simState.targetShoreLevel = 0.67;
+            } else {
+                simState.shipLevel = 0.15;
+                simState.shoreLevel = 0.80;
+                simState.targetShipLevel = 0.85;
+                simState.targetShoreLevel = 0.33;
+            }
+
+            updatePlayButtonUI();
+            updateVisualMeshesFromState();
+            renderSOPList();
+            updateTelemetryUI();
+            updateEducationalBox();
+            if (notify) showToast("↺", "Simulasi direset ke kondisi awal");
+        }
+
+        function toggleAutoPlay() {
+            if (simState.currentStep === 6 && simState.stepProgress >= 1) {
+                resetSimulation(false);
+            }
+            simState.isPlaying = !simState.isPlaying;
+            if (simState.isPlaying && simState.currentStep === 0) {
+                simState.currentStep = 1;
+                simState.stepProgress = 0;
+                renderSOPList();
+                updateEducationalBox();
+            }
+            updatePlayButtonUI();
+        }
+
+        function updatePlayButtonUI() {
+            const btn = document.getElementById('btn-play-pause');
+            const icon = document.getElementById('play-icon');
+            const text = document.getElementById('play-text');
+            if (simState.isPlaying) {
+                btn.className = "col-span-2 py-2 px-3 rounded-xl bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-400 hover:to-orange-500 text-white font-semibold text-xs shadow-lg flex items-center justify-center gap-2 transition active:scale-95";
+                icon.textContent = "⏸";
+                text.textContent = "Jeda Simulasi";
+            } else {
+                btn.className = "col-span-2 py-2 px-3 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-white font-semibold text-xs shadow-lg flex items-center justify-center gap-2 transition active:scale-95";
+                icon.textContent = "▶";
+                text.textContent = simState.currentStep > 0 && simState.currentStep < 6 ? "Lanjutkan SOP" : "Mulai Auto-SOP";
+            }
+        }
+
+        function setSimSpeed(spd) {
+            simState.speed = spd;
+            document.querySelectorAll('.speed-btn').forEach(b => {
+                b.className = "speed-btn px-2 py-0.5 rounded text-[10px] font-bold text-slate-400 hover:text-white";
+            });
+            document.getElementById(`speed-${spd}`).className = "speed-btn px-2 py-0.5 rounded text-[10px] font-bold bg-sky-600 text-white";
+            showToast("⚡", `Kecepatan simulasi diatur ke ${spd}x`);
+        }
+
+        function triggerManualStep(stepNum) {
+            simState.currentStep = stepNum;
+            simState.stepProgress = 0;
+            simState.isPlaying = true;
+
+            if (stepNum >= 2) simState.mooringConnected = true;
+            if (stepNum >= 3) {
+                simState.armConnected = true;
+                simState.armAnimProgress = 1;
+            }
+            if (stepNum >= 4) {
+                simState.valvesOpen = true;
+            }
+            if (stepNum === 5 || stepNum === 6) {
+                simState.shipLevel = simState.targetShipLevel;
+                simState.shoreLevel = simState.targetShoreLevel;
+                simState.flowRate = 0;
+                simState.pressure = 0.5;
+                simState.valvesOpen = false;
+            }
+
+            updateVisualMeshesFromState();
+            updatePlayButtonUI();
+            renderSOPList();
+            updateTelemetryUI();
+            updateEducationalBox();
+        }
+
+        function updateVisualMeshesFromState() {
+            shipCargoMeshes.forEach(m => m.scale.y = Math.max(0.02, simState.shipLevel));
+            shoreCargoMeshes.forEach(m => m.scale.y = Math.max(0.02, simState.shoreLevel));
+
+            const valveHex = simState.valvesOpen ? 0x10b981 : 0xef4444;
+            manifoldValves.forEach(v => v.material.color.setHex(valveHex));
+
+            updateLoadingArmPose(simState.armAnimProgress);
+            updateShipDraftPosition(clock.getElapsedTime());
+            updateMooringLinesGeometry();
+        }
+
+        function stepSimulationLogic(dt) {
+            if (!simState.isPlaying || simState.currentStep === 0) return;
+
+            const effectiveDt = dt * simState.speed;
+
+            if (simState.currentStep === 1) {
+                simState.stepProgress += effectiveDt * 0.45;
+                if (simState.stepProgress >= 0.5) simState.mooringConnected = true;
+                if (simState.stepProgress >= 1) advanceToNextStep();
+            } else if (simState.currentStep === 2) {
+                simState.stepProgress += effectiveDt * 0.35;
+                simState.armAnimProgress = Math.min(1, simState.stepProgress);
+                if (simState.stepProgress >= 1) {
+                    simState.armConnected = true;
+                    advanceToNextStep();
+                }
+            } else if (simState.currentStep === 3) {
+                simState.stepProgress += effectiveDt * 0.45;
+                if (simState.stepProgress >= 0.4) {
+                    simState.valvesOpen = true;
+                    simState.pressure = THREE.MathUtils.lerp(0, 6.8, (simState.stepProgress - 0.4) / 0.6);
+                }
+                if (simState.stepProgress >= 1) advanceToNextStep();
+            } else if (simState.currentStep === 4) {
+                const transferRate = 0.055 * effectiveDt;
+                simState.flowRate = Math.round(3200 + Math.sin(clock.getElapsedTime() * 4) * 85);
+                simState.pressure = 7.4 + Math.sin(clock.getElapsedTime() * 3) * 0.15;
+
+                if (simState.mode === 'unload') {
+                    simState.shipLevel = Math.max(simState.targetShipLevel, simState.shipLevel - transferRate);
+                    const transferred = 0.85 - simState.shipLevel;
+                    simState.shoreLevel = 0.20 + transferred * (40000 / 60000);
+                    simState.stepProgress = transferred / (0.85 - simState.targetShipLevel);
+                } else {
+                    simState.shipLevel = Math.min(simState.targetShipLevel, simState.shipLevel + transferRate);
+                    const transferred = simState.shipLevel - 0.15;
+                    simState.shoreLevel = 0.80 - transferred * (40000 / 60000);
+                    simState.stepProgress = transferred / (simState.targetShipLevel - 0.15);
+                }
+
+                if (simState.stepProgress >= 0.999) {
+                    simState.shipLevel = simState.targetShipLevel;
+                    simState.shoreLevel = simState.targetShoreLevel;
+                    simState.stepProgress = 1;
+                    advanceToNextStep();
+                }
+            } else if (simState.currentStep === 5) {
+                simState.stepProgress += effectiveDt * 0.45;
+                simState.flowRate = Math.max(0, Math.round(3200 * (1 - simState.stepProgress * 2)));
+                simState.pressure = Math.max(0, 7.2 * (1 - simState.stepProgress));
+                if (simState.stepProgress >= 0.7) simState.valvesOpen = false;
+                if (simState.stepProgress >= 1) {
+                    simState.flowRate = 0;
+                    simState.pressure = 0;
+                    advanceToNextStep();
+                }
+            } else if (simState.currentStep === 6) {
+                simState.stepProgress += effectiveDt * 0.35;
+                simState.armAnimProgress = Math.max(0, 1 - simState.stepProgress * 1.3);
+                if (simState.stepProgress >= 0.75) {
+                    simState.armConnected = false;
+                    simState.mooringConnected = false;
+                }
+                if (simState.stepProgress >= 1) {
+                    simState.stepProgress = 1;
+                    simState.isPlaying = false;
+                    updatePlayButtonUI();
+                    renderSOPList();
+                    updateEducationalBox();
+                    showToast("✅", "Seluruh siklus SOP Bongkar/Muat Selesai!");
+                }
+            }
+
+            updateVisualMeshesFromState();
+            updateTelemetryUI();
+        }
+
+        function advanceToNextStep() {
+            if (simState.currentStep < 6) {
+                simState.currentStep += 1;
+                simState.stepProgress = 0;
+                renderSOPList();
+                updateEducationalBox();
+            }
+        }
+
+        function setCameraPreset(preset) {
+            document.querySelectorAll('.cam-btn').forEach(b => {
+                b.className = "cam-btn px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-300 hover:bg-slate-800 transition flex items-center gap-1.5";
+            });
+            const activeBtn = document.getElementById(`cam-${preset}`);
+            if (activeBtn) {
+                activeBtn.className = "cam-btn active px-2.5 py-1.5 rounded-lg text-xs font-medium bg-sky-600 text-white transition flex items-center gap-1.5";
+            }
+
+            setXrayHullMode(preset === 'xray');
+
+            let targetPos, targetLook;
+            if (preset === 'overview') {
+                targetPos = new THREE.Vector3(68, 36, 78);
+                targetLook = new THREE.Vector3(0, 5, -5);
+            } else if (preset === 'manifold') {
+                targetPos = new THREE.Vector3(18, 15, 16);
+                targetLook = new THREE.Vector3(0, 8.5, 4);
+            } else if (preset === 'draft') {
+                // Sudut pandang optimal menyorot skala draft FWD/MID/AFT, ombak air, dan kolom UKC bawah laut
+                targetPos = new THREE.Vector3(18, 2.5, 44);
+                targetLook = new THREE.Vector3(4, -3.5, 21);
+            } else if (preset === 'xray') {
+                targetPos = new THREE.Vector3(24, 14, 34);
+                targetLook = new THREE.Vector3(4, 4.5, 14.5);
+            } else if (preset === 'shore') {
+                targetPos = new THREE.Vector3(42, 26, -32);
+                targetLook = new THREE.Vector3(0, 8, -75);
+            }
+
+            cameraAnim.active = true;
+            cameraAnim.targetPos.copy(targetPos);
+            cameraAnim.targetLook.copy(targetLook);
+            cameraAnim.progress = 0;
+        }
+
+        function setXrayHullMode(enabled) {
+            simState.isXrayMode = enabled;
+            hullCutawayMeshes.forEach(mesh => {
+                mesh.material.opacity = enabled ? 0.25 : 1.0;
+                mesh.material.depthWrite = !enabled;
+            });
+        }
+
+        function toggleLabels() {
+            labelsVisible = !labelsVisible;
+            const container = document.getElementById('labels-container');
+            container.style.opacity = labelsVisible ? '1' : '0';
+            labelElements.forEach(item => {
+                item.el.style.pointerEvents = labelsVisible ? 'auto' : 'none';
+            });
+            showToast("🏷️", labelsVisible ? "Label 3D ditampilkan" : "Label 3D disembunyikan");
+        }
+
+        function toggleSunMood() {
+            isSunset = !isSunset;
+            const icon = document.getElementById('sky-icon');
+            const text = document.getElementById('sky-text');
+
+            if (isSunset) {
+                scene.background = new THREE.Color(0xf97316);
+                scene.fog.color.setHex(0xfb923c);
+                sunLight.color.setHex(0xffedd5);
+                sunLight.position.set(-80, 32, -60);
+                sunLight.intensity = 1.75;
+                waterMesh.material.color.setHex(0x0369a1);
+                icon.textContent = '🌅';
+                text.textContent = 'Senja';
+                showToast("🌅", "Pencahayaan Pelabuhan Senja HD");
+            } else {
+                scene.background = new THREE.Color(0x060f1e);
+                scene.fog.color.setHex(0x081428);
+                sunLight.color.setHex(0xfffbeb);
+                sunLight.position.set(80, 110, 65);
+                sunLight.intensity = 1.7;
+                waterMesh.material.color.setHex(0x0284c7);
+                icon.textContent = '☀️';
+                text.textContent = 'Siang';
+                showToast("☀️", "Pencahayaan Pelabuhan Siang HD");
+            }
+        }
+
+        let toastTimer;
+        function showToast(icon, msg) {
+            const box = document.getElementById('toast-box');
+            document.getElementById('toast-icon').textContent = icon;
+            document.getElementById('toast-msg').textContent = msg;
+            box.style.opacity = '1';
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => {
+                box.style.opacity = '0';
+            }, 2500);
+        }
+
+        function onWindowResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+
+        // --- LOOP ANIMASI REAL-TIME (GELOMBANG LAUT, FISIKA KAPAL & SIMULASI) ---
+        function animate() {
+            requestAnimationFrame(animate);
+
+            const dt = Math.min(clock.getDelta(), 0.1);
+            const elapsed = clock.getElapsedTime();
+
+            // 1. Update Vertex Gelombang Air Laut & Normal Pencahayaan
+            const posAttr = waterGeo.attributes.position;
+            for (let i = 0; i < posAttr.count; i++) {
+                const bx = waterBasePositions[i * 2];
+                const bz = waterBasePositions[i * 2 + 1];
+                const waveY = getOceanWaveElevation(bx, bz, elapsed);
+                posAttr.setY(i, waveY);
+            }
+            posAttr.needsUpdate = true;
+            waterGeo.computeVertexNormals();
+
+            // 2. Update Buih/Busa Ombak di Sekitar Kapal & Dermaga
+            const waterSurfaceY = simState.tideLevel * 0.6;
+            const waveScaleFactor = 0.6 + simState.waveHeight * 0.5;
+            if (hullWakeMesh) {
+                const pulse = 1.0 + Math.sin(elapsed * 2.5) * 0.025 * waveScaleFactor;
+                hullWakeMesh.position.y = waterSurfaceY + getOceanWaveElevation(0, 14.5, elapsed) * 0.5 + 0.05;
+                hullWakeMesh.scale.set(4.6 * pulse, 1, 1.08 * pulse);
+                hullWakeMesh.material.opacity = Math.min(0.65, 0.22 + simState.waveHeight * 0.18);
+            }
+            foamRings.forEach(fr => {
+                const p = 0.85 + Math.sin(elapsed * 2.8 + fr.phase) * 0.28 * waveScaleFactor;
+                fr.mesh.position.y = waterSurfaceY + getOceanWaveElevation(fr.basePos.x, fr.basePos.z, elapsed) + 0.04;
+                fr.mesh.scale.set(p, p, 1);
+                fr.mesh.material.opacity = Math.min(0.65, 0.2 + simState.waveHeight * 0.16);
+            });
+
+            // 3. Fisika Kapal Tanker (Heave, Roll, Pitch & Trim Statis)
+            if (tankerGroup) {
+                updateShipDraftPosition(elapsed);
+
+                const waveAmp = simState.waveHeight;
+                const speedFreq = 1.2 + waveAmp * 0.35;
+
+                // Roll (oleng kiri-kanan) & Pitch (angguk haluan-buritan + trim hidrostatik)
+                const dynamicRoll = Math.sin(elapsed * speedFreq) * (0.008 + waveAmp * 0.022);
+                const staticTrimPitch = -(simState.trim / 76) * 0.85; // buritan (X negatif) sedikit lebih dalam
+                const dynamicPitch = Math.cos(elapsed * (speedFreq * 0.82)) * (0.004 + waveAmp * 0.011);
+
+                tankerGroup.rotation.z = staticTrimPitch + dynamicPitch;
+                tankerGroup.rotation.x = dynamicRoll;
+
+                updateMooringLinesGeometry();
+            }
+
+            // 4. Fisika Kapal Tunda (Tugboat) yang lebih lincah mengikuti ombak
+            if (tugboatGroup) {
+                const tugWave = getOceanWaveElevation(-48, 34, elapsed);
+                const waveAmp = simState.waveHeight;
+                tugboatGroup.position.y = waterSurfaceY + tugWave;
+                tugboatGroup.rotation.z = Math.sin(elapsed * 2.1) * (0.02 + waveAmp * 0.055);
+                tugboatGroup.rotation.x = Math.cos(elapsed * 1.8) * (0.015 + waveAmp * 0.045);
+            }
+
+            // 5. Rotasi Radar & Asap Cerobong
+            if (radarMesh) {
+                radarMesh.rotation.y += dt * 2.5;
+            }
+
+            smokeParticles.forEach(sp => {
+                const t = (elapsed * 0.6 + sp.offset) % 1;
+                sp.mesh.position.set(
+                    -31.8 - t * 6.5,
+                    tankerGroup.position.y + 16.5 + t * 8,
+                    14.5 + Math.sin(elapsed + sp.offset) * 0.8
+                );
+                const s = 0.6 + t * 2.2;
+                sp.mesh.scale.set(s, s, s);
+                sp.mesh.material.opacity = (1 - t) * 0.28;
+            });
+
+            // 6. Logika SOP & Aliran Partikel
+            stepSimulationLogic(dt);
+            updateFlowParticles(dt);
+
+            if (cameraAnim.active) {
+                camera.position.lerp(cameraAnim.targetPos, 0.07);
+                controls.target.lerp(cameraAnim.targetLook, 0.07);
+                if (camera.position.distanceTo(cameraAnim.targetPos) < 0.3) {
+                    cameraAnim.active = false;
+                }
+            }
+
+            controls.update();
+            updateLabelsProjection();
+            renderer.render(scene, camera);
+        }
+
+        window.onload = function () {
+            initThreeJS();
+            animate();
+        };
+    </script>
+</body>
+</html>
